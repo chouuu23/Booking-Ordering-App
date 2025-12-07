@@ -1,14 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:carousel_slider/carousel_slider.dart';
+import 'Food.dart';
+import 'Drink.dart';
+import 'Navigation.dart';
+import 'Search.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
+
+  final List<Map<String, dynamic>> bestFoods = const [
+    {
+      "name": "Chicken Fries",
+      "price": "\$20",
+      "discount": "40% off",
+      "image": "assets/images/chicken_fries.jpg",
+    },
+    {
+      "name": "Stack Meat",
+      "price": "\$15",
+      "discount": "40% off",
+      "image": "assets/images/stack_meat.jpg",
+    },
+    {
+      "name": "King Burger",
+      "price": "\$12",
+      "discount": "50% off",
+      "image": "assets/images/Burger.jpg",
+    },
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
 
-      // BOTTOM NAVIGATION
+      // Drawer
+      drawer: const AppDrawer(),
+
+      // -------------------- BOTTOM NAV --------------------
       bottomNavigationBar: Container(
         height: 70,
         decoration: const BoxDecoration(
@@ -21,14 +50,24 @@ class HomeScreen extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            navItem(Icons.home, "Home", true),
-            navItem(Icons.fastfood, "Food", false),
-            navItem(Icons.local_drink, "Drink", false),
-            navItem(Icons.person, "Account", false),
+            navButton(context, Icons.home, "Home", true, () {}),
+
+            navButton(context, Icons.fastfood, "Food", false, () {
+              Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const FoodPage()));
+            }),
+
+            navButton(context, Icons.search, "Search", false, () {
+              Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const SearchPage()));
+            }),
+
+            navButton(context, Icons.person, "Account", false, () {}),
           ],
         ),
       ),
 
+      // -------------------- BODY --------------------
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -41,146 +80,105 @@ class HomeScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Icon(Icons.menu, size: 30, color: Colors.black87),
+                  Builder(
+                    builder: (context) => IconButton(
+                      icon: const Icon(Icons.menu, size: 30, color: Colors.black),
+                      onPressed: () => Scaffold.of(context).openDrawer(),
+                    ),
+                  ),
                   Column(
                     children: const [
                       Text(
                         "MOJI FOOD",
                         style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFDC6B2F),
-                        ),
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFDC6B2F)),
                       ),
                       Text(
-                        "Delivery For Costumer",
-                        style: TextStyle(
-                          color: Colors.orange,
-                          fontSize: 12,
-                        ),
+                        "Delivery For Customer",
+                        style: TextStyle(color: Colors.orange, fontSize: 12),
                       ),
                     ],
                   ),
-                  const Icon(Icons.shopping_cart_outlined, size: 28),
+                  IconButton(
+                    onPressed: () {},
+                    icon: const Icon(Icons.shopping_cart_outlined, size: 28),
+                  ),
                 ],
               ),
 
               const SizedBox(height: 20),
 
-              // -------------------- MAIN BANNER --------------------
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFE8D6),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            "Name Food",
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            "Discover Discount in Your\nFavorite foods",
-                            style: TextStyle(
-                              color: Colors.black54,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          ElevatedButton(
-                            onPressed: () {},
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.orange,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                            ),
-                            child: const Text("Order Now"),
-                          ),
-                        ],
+              // -------------------- CAROUSEL FULL WIDTH --------------------
+              CarouselSlider(
+                items: [
+                  "assets/images/banner1.jpg",
+                  "assets/images/banner2.jpg",
+                  "assets/images/banner3.jpg"
+                ].map((img) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Image.asset(
+                        img,
+                        fit: BoxFit.cover,
                       ),
                     ),
-
-                    Image.asset(
-                      "assets/images/burger.png",
-                      width: 120,
-                    ),
-                  ],
+                  );
+                }).toList(),
+                options: CarouselOptions(
+                  height: 180,
+                  autoPlay: true,
+                  enlargeCenterPage: false,
+                  viewportFraction: 1.0, // Full width
                 ),
               ),
 
-              const SizedBox(height: 25),
+              const SizedBox(height: 30),
 
-              // -------------------- CATEGORY --------------------
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
-                  Text(
-                    "Categories",
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    "View All",
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.orange,
-                    ),
-                  ),
-                ],
-              ),
-
+              // -------------------- CATEGORIES --------------------
+              const Text("Categories",
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 15),
 
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  categoryItem(Icons.restaurant, "Food"),
+                  categoryItem(Icons.restaurant_menu, "Food"),
                   categoryItem(Icons.local_drink, "Drink"),
                   categoryItem(Icons.cake, "Cake"),
                   categoryItem(Icons.fastfood, "Snack"),
                 ],
               ),
 
-              const SizedBox(height: 25),
+              const SizedBox(height: 30),
 
               // -------------------- BEST SELLING --------------------
-              const Text(
-                "Best Selling Food",
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(height: 12),
+              const Text("Best Selling Food",
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 15),
 
               SizedBox(
                 height: 250,
-                child: ListView(
+                child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  children: [
-                    bestFoodItem("Chicken Fries", "\$20", "40% off",
-                        "assets/images/chicken_fries.jpg"),
-                    bestFoodItem(
-                        "Stack Meat", "\$15", "40% off", "assets/images/stack_meat.jpg"),
-                    bestFoodItem("King Burger", "\$12", "50% off",
-                        "assets/images/Burger.jpg"),
-                  ],
+                  itemCount: bestFoods.length,
+                  itemBuilder: (_, index) {
+                    final f = bestFoods[index];
+                    return foodCard(
+                      f["name"],
+                      f["price"],
+                      f["discount"],
+                      f["image"],
+                    );
+                  },
+                  separatorBuilder: (_, __) => const SizedBox(width: 15),
                 ),
               ),
+
+              const SizedBox(height: 40),
             ],
           ),
         ),
@@ -188,27 +186,26 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  // -------------------- REUSABLE WIDGETS --------------------
-
-  Widget navItem(IconData icon, String label, bool active) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, size: 28, color: active ? Colors.white : Colors.black54),
-        Text(
-          label,
-          style: TextStyle(
-            color: active ? Colors.white : Colors.black54,
-            fontSize: 12,
-          ),
-        ),
-      ],
+  // -------------------- NAV BUTTON --------------------
+  Widget navButton(context, IconData icon, String label, bool active, Function onTap) {
+    return GestureDetector(
+      onTap: () => onTap(),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 28, color: active ? Colors.white : Colors.black54),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 12,
+                  color: active ? Colors.white : Colors.black54)),
+        ],
+      ),
     );
   }
 
+  // -------------------- CATEGORY ITEM --------------------
   Widget categoryItem(IconData icon, String title) {
     return Container(
-      width: 70,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: const Color(0xFFFFE8D6),
@@ -216,54 +213,50 @@ class HomeScreen extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(icon, color: Colors.orange, size: 28),
-          const SizedBox(height: 5),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 13),
-          ),
+          Icon(icon, size: 30, color: Colors.orange),
+          const SizedBox(height: 6),
+          Text(title, style: const TextStyle(fontSize: 13)),
         ],
       ),
     );
   }
 
-  Widget bestFoodItem(
-      String name, String price, String discount, String imagePath) {
+  // -------------------- FOOD CARD --------------------
+  Widget foodCard(String name, String price, String discount, String img) {
     return Container(
       width: 160,
-      margin: const EdgeInsets.only(right: 15),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
             color: Colors.black12,
-            blurRadius: 5,
-            spreadRadius: 1,
-          )
+            blurRadius: 6,
+            offset: const Offset(0, 3),
+          ),
         ],
       ),
       child: Column(
         children: [
-          Image.asset(imagePath, height: 110, fit: BoxFit.cover),
-          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.asset(img, height: 100, fit: BoxFit.cover),
+          ),
+          const SizedBox(height: 10),
           Text(name,
-              style:
-                  const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
           Text(price, style: const TextStyle(color: Colors.black54)),
           Text(discount, style: const TextStyle(color: Colors.red)),
-          const SizedBox(height: 5),
+          const SizedBox(height: 6),
           ElevatedButton(
             onPressed: () {},
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.orange,
-              minimumSize: const Size(65, 36),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+                  borderRadius: BorderRadius.circular(10)),
             ),
-            child: const Text("Add"),
+            child: const Text("Order Now"),
           ),
         ],
       ),

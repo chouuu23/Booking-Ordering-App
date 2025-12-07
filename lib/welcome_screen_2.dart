@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'home_screen.dart';
 
-
 class WelcomeScreen2 extends StatelessWidget {
   const WelcomeScreen2({super.key});
 

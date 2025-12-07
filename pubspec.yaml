@@ -30,14 +30,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  http: ^1.2.0
+
+  carousel_slider: ^5.0.0
+  cupertino_icons: ^1.0.8
+
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+    
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -60,11 +66,42 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
       - assets/images/Logo.jpg
+      - assets/images/LOGO.png
+
       - assets/images/food_center.jpg
       - assets/images/chicken_fries.jpg
       - assets/images/stack_meat.jpg
       - assets/images/burger.png
       - assets/images/Burger.jpg
+
+      - assets/images/food1.jpg
+      - assets/images/food2.jpg
+      - assets/images/food3.jpg
+      - assets/images/food4.jpg
+      - assets/images/food5.jpg
+      - assets/images/food6.jpg
+      - assets/images/food7.jpg
+      - assets/images/food8.jpg
+
+      - assets/images/drink1.jpg
+      - assets/images/drink2.jpg
+      - assets/images/drink3.jpg
+      - assets/images/drink4.jpg
+      - assets/images/drink5.jpg
+      - assets/images/drink6.jpg
+
+      - assets/images/banner1.jpg
+      - assets/images/banner2.jpg
+      - assets/images/banner4.jpg
+      - assets/images/banner3.jpg
+
+      - assets/images/crosant.jpg
+      - assets/images/cookie.jpg
+      - assets/images/donat.jpg
+      - assets/images/snack1.jpg
+      - assets/images/snack2.jpg
+      - assets/images/snack3.jpg
+
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
 
