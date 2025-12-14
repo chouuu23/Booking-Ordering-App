@@ -1,11 +1,28 @@
 // lib/widgets/app_drawer.dart
 import 'package:flutter/material.dart';
-import 'package:aub_splash_screen/Navigation.dart';
-import 'calendar_page.dart';// <-- ADD THIS IMPORT
+import 'package:url_launcher/url_launcher.dart';
+
+import 'calendar_page.dart';
 import 'contact_page.dart';
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
+
+  // =============================
+  // OPEN GOOGLE MAPS LOCATION
+  // =============================
+  Future<void> _openLocation() async {
+    final Uri url = Uri.parse(
+      "https://www.google.com/maps/place/ACLEDA+Institute+of+Business/@11.6290212,104.8570103,17z",
+    );
+
+    if (!await launchUrl(
+      url,
+      mode: LaunchMode.externalApplication,
+    )) {
+      throw 'Could not open Google Maps';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +31,7 @@ class AppDrawer extends StatelessWidget {
         padding: EdgeInsets.zero,
         children: [
           // =============================
-          // DRAWER HEADER
+          // HEADER
           // =============================
           DrawerHeader(
             decoration: const BoxDecoration(
@@ -64,12 +81,10 @@ class AppDrawer extends StatelessWidget {
             Icons.calendar_today,
             'Calendar',
             () {
-              Navigator.pop(context); // close drawer
+              Navigator.pop(context);
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const CalendarPage(),
-                ),
+                MaterialPageRoute(builder: (_) => const CalendarPage()),
               );
             },
           ),
@@ -80,25 +95,21 @@ class AppDrawer extends StatelessWidget {
             'Contact',
             () {
               Navigator.pop(context);
-              // TODO: Navigate to ContactPage
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const ContactPage(),
-                ),
+                MaterialPageRoute(builder: (_) => const ContactPage()),
               );
-
-              
             },
           ),
 
+          // ✅ LOCATION → GOOGLE MAPS
           _drawerItem(
             context,
             Icons.location_on,
             'Location',
-            () {
+            () async {
               Navigator.pop(context);
-              // TODO: Navigate to LocationPage
+              await _openLocation();
             },
           ),
 
@@ -108,7 +119,6 @@ class AppDrawer extends StatelessWidget {
             'FAQ',
             () {
               Navigator.pop(context);
-              // TODO: Navigate to FAQPage
             },
           ),
 
@@ -118,14 +128,13 @@ class AppDrawer extends StatelessWidget {
             'Link Tree',
             () {
               Navigator.pop(context);
-              // TODO: Navigate to LinkTreePage
             },
           ),
 
           const Divider(),
 
           // =============================
-          // LOGOUT BUTTON
+          // LOGOUT
           // =============================
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
@@ -171,7 +180,7 @@ class AppDrawer extends StatelessWidget {
                   style: TextStyle(color: Colors.black54),
                 ),
                 Text(
-                  'Develop by Team 5',
+                  'Developed by Team 5',
                   style: TextStyle(
                     color: Colors.black54,
                     fontWeight: FontWeight.bold,
@@ -186,7 +195,7 @@ class AppDrawer extends StatelessWidget {
   }
 
   // =============================
-  // DRAWER ITEM WIDGET
+  // DRAWER ITEM
   // =============================
   Widget _drawerItem(
     BuildContext context,

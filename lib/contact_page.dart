@@ -1,13 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ContactPage extends StatelessWidget {
   const ContactPage({super.key});
+
+  // =============================
+  // ACTIONS
+  // =============================
+  Future<void> _callPhone() async {
+    final uri = Uri.parse("https://t.me/Chou_moji");
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  Future<void> _sendEmail() async {
+    final uri = Uri.parse("https://mail.google.com/mail/u/0/#inbox");
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7F6),
-
       appBar: AppBar(
         title: const Text(
           "Contact Us",
@@ -17,11 +36,9 @@ class ContactPage extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _headerSection(),
             const SizedBox(height: 24),
@@ -29,8 +46,9 @@ class ContactPage extends StatelessWidget {
             _contactCard(
               icon: Icons.phone,
               title: "Phone",
-              value: "+855 12 345 678",
+              value: "+855 969776052",
               color: Colors.green,
+              onTap: _callPhone,
             ),
 
             _contactCard(
@@ -38,17 +56,11 @@ class ContactPage extends StatelessWidget {
               title: "Email",
               value: "support@mojifood.com",
               color: Colors.blue,
+              onTap: _sendEmail,
             ),
 
-            _contactCard(
-              icon: Icons.location_on,
-              title: "Location",
-              value: "Phnom Penh, Cambodia",
-              color: Colors.red,
-            ),
 
             const SizedBox(height: 30),
-
             _supportSection(),
           ],
         ),
@@ -104,61 +116,66 @@ class ContactPage extends StatelessWidget {
   }
 
   // =============================
-  // CONTACT CARD
+  // CONTACT CARD (CLICKABLE)
   // =============================
   Widget _contactCard({
     required IconData icon,
     required String title,
     required String value,
     required Color color,
+    required VoidCallback onTap,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 6,
-            offset: Offset(0, 3),
-          )
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: color.withOpacity(0.15),
-            child: Icon(icon, color: color, size: 28),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: Colors.black54,
-                  ),
-                ),
-              ],
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black12,
+              blurRadius: 6,
+              offset: Offset(0, 3),
+            )
+          ],
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 26,
+              backgroundColor: color.withOpacity(0.15),
+              child: Icon(icon, color: color, size: 28),
             ),
-          ),
-          const Icon(Icons.arrow_forward_ios,
-              size: 16, color: Colors.black38),
-        ],
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: Colors.black54,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios,
+                size: 16, color: Colors.black38),
+          ],
+        ),
       ),
     );
   }
@@ -179,9 +196,9 @@ class ContactPage extends StatelessWidget {
           )
         ],
       ),
-      child: Column(
+      child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
+        children: [
           Text(
             "Need Help?",
             style: TextStyle(
