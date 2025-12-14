@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'welcome_screen.dart'; // For navigating back to Login page
+import 'package:http/http.dart' as http;
+import 'welcome_screen.dart';
 import 'Login.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -29,14 +31,45 @@ class _RegisterPageState extends State<RegisterPage> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  // ----------------------------- API Call -----------------------------
+  Future<void> _registerUser() async {
+    final url = Uri.parse("http://127.0.0.1:8000/api/register/");
+    // Use 10.0.2.2 for Android emulator. Use 127.0.0.1 for Windows.
 
-    // After successful registration -> Go to Login Page
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-    );
+    final body = jsonEncode({
+      "name": _usernameCtrl.text.trim(),
+      "email": _emailCtrl.text.trim(),
+      "password": _passwordCtrl.text.trim(),
+      "confirm_password": _confirmPasswordCtrl.text.trim(),
+    });
+
+    final headers = {"Content-Type": "application/json"};
+
+    final response = await http.post(url, headers: headers, body: body);
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      final data = jsonDecode(response.body);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(data["message"])),
+      );
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      );
+    } else {
+      final err = jsonDecode(response.body);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error: ${err['errors']}")),
+      );
+    }
+  }
+
+  void _submit() {
+    if (_formKey.currentState!.validate()) {
+      _registerUser();
+    }
   }
 
   @override
@@ -47,7 +80,6 @@ class _RegisterPageState extends State<RegisterPage> {
       body: SafeArea(
         child: Stack(
           children: [
-            // Top gradient / background
             Column(
               children: [
                 Container(
@@ -60,75 +92,47 @@ class _RegisterPageState extends State<RegisterPage> {
                       bottomRight: Radius.circular(26),
                     ),
                   ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        top: 8,
-                        right: 12,
-                        child: Text(
-                          "Skip",
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'MOJI FOOD',
                           style: TextStyle(
-                            color: Colors.grey.shade800,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 30,
+                            letterSpacing: 1.2,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFCC6A2F),
                           ),
                         ),
-                      ),
-
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text(
-                              'MOJI FOOD',
-                              style: TextStyle(
-                                fontSize: 30,
-                                letterSpacing: 1.2,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFFCC6A2F),
-                              ),
+                        const SizedBox(height: 16),
+                        Container(
+                          width: 110,
+                          height: 110,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white,
+                            border: Border.all(
+                              color: Colors.blueAccent,
+                              width: 3,
                             ),
-                            const SizedBox(height: 16),
-
-                            // Logo
-                            Container(
-                              width: 110,
-                              height: 110,
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white,
-                                border: Border.all(
-                                  color: Colors.blueAccent,
-                                  width: 3,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.08),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: ClipOval(
-                                child: Image.asset(
-                                  'assets/images/Logo.jpg',
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
+                          ),
+                          child: ClipOval(
+                            child: Image.asset(
+                              'assets/images/Logo.jpg',
+                              fit: BoxFit.cover,
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-
                 Expanded(child: Container()),
               ],
             ),
 
-            // ================== REGISTER FORM CARD ==================
             Align(
               alignment: Alignment.topCenter,
               child: Padding(
@@ -149,7 +153,6 @@ class _RegisterPageState extends State<RegisterPage> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Title
                           const Text(
                             "Register",
                             style: TextStyle(
@@ -158,33 +161,22 @@ class _RegisterPageState extends State<RegisterPage> {
                               color: Colors.red,
                             ),
                           ),
-
                           const SizedBox(height: 8),
-
                           const Text(
-                            "Register now you will get Discount",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
+                            "Register now and get a discount!",
+                            style: TextStyle(fontSize: 12, color: Colors.black54),
                           ),
 
                           const SizedBox(height: 18),
 
-                          // USERNAME
                           TextFormField(
                             controller: _usernameCtrl,
-                            decoration: const InputDecoration(
-                              hintText: "Username",
-                            ),
-                            validator: (v) {
-                              if (v!.isEmpty) return "Please enter username";
-                              return null;
-                            },
+                            decoration: const InputDecoration(hintText: "Username"),
+                            validator: (v) =>
+                                v!.isEmpty ? "Please enter username" : null,
                           ),
                           const SizedBox(height: 12),
 
-                          // EMAIL
                           TextFormField(
                             controller: _emailCtrl,
                             decoration: const InputDecoration(hintText: 'Email'),
@@ -196,7 +188,6 @@ class _RegisterPageState extends State<RegisterPage> {
                           ),
                           const SizedBox(height: 12),
 
-                          // PASSWORD
                           TextFormField(
                             controller: _passwordCtrl,
                             obscureText: !_passwordVisible,
@@ -204,57 +195,38 @@ class _RegisterPageState extends State<RegisterPage> {
                               hintText: 'Password',
                               suffixIcon: IconButton(
                                 icon: Icon(
-                                  _passwordVisible
-                                      ? Icons.visibility
-                                      : Icons.visibility_off,
-                                ),
+                                    _passwordVisible ? Icons.visibility : Icons.visibility_off),
                                 onPressed: () {
-                                  setState(() {
-                                    _passwordVisible = !_passwordVisible;
-                                  });
+                                  setState(() => _passwordVisible = !_passwordVisible);
                                 },
                               ),
                             ),
-                            validator: (v) {
-                              if (v!.isEmpty) return "Enter password";
-                              if (v.length < 6) return "Min 6 characters";
-                              return null;
-                            },
+                            validator: (v) =>
+                                v!.length < 6 ? "Min 6 characters" : null,
                           ),
                           const SizedBox(height: 12),
 
-                          // CONFIRM PASSWORD
                           TextFormField(
                             controller: _confirmPasswordCtrl,
                             obscureText: !_confirmPasswordVisible,
                             decoration: InputDecoration(
                               hintText: 'Confirm Password',
                               suffixIcon: IconButton(
-                                icon: Icon(
-                                  _confirmPasswordVisible
-                                      ? Icons.visibility
-                                      : Icons.visibility_off,
-                                ),
+                                icon: Icon(_confirmPasswordVisible
+                                    ? Icons.visibility
+                                    : Icons.visibility_off),
                                 onPressed: () {
-                                  setState(() {
-                                    _confirmPasswordVisible =
-                                        !_confirmPasswordVisible;
-                                  });
+                                  setState(() =>
+                                      _confirmPasswordVisible = !_confirmPasswordVisible);
                                 },
                               ),
                             ),
-                            validator: (v) {
-                              if (v!.isEmpty) return "Confirm password";
-                              if (v != _passwordCtrl.text) {
-                                return "Passwords do not match";
-                              }
-                              return null;
-                            },
+                            validator: (v) =>
+                                v != _passwordCtrl.text ? "Passwords do not match" : null,
                           ),
 
                           const SizedBox(height: 20),
 
-                          // REGISTER BUTTON
                           SizedBox(
                             width: double.infinity,
                             height: 52,
@@ -266,50 +238,30 @@ class _RegisterPageState extends State<RegisterPage> {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              child: const Text(
-                                "Register",
-                                style: TextStyle(fontSize: 16),
+                              child: const Text("Register", style: TextStyle(fontSize: 16)),
+                            ),
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.pushReplacement(context,
+                                MaterialPageRoute(builder: (_) => const LoginPage()));
+                            },
+                            child: const Text(
+                              "Already have an account? Login",
+                              style: TextStyle(
+                                color: Colors.red,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
 
                           const SizedBox(height: 10),
 
-                          // Already have account? LOGIN
-                          Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Text(
-                                  "Already have an account?",
-                                  style: TextStyle(fontSize: 13),
-                                ),
-                                const SizedBox(width: 5),
-                                GestureDetector(
-                                  onTap: () {
-                                    Navigator.pushReplacement(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => const LoginPage(), // FIXED HERE
-                                      ),
-                                    );
-                                  },
-                                  child: const Text(
-                                    "Login",
-                                    style: TextStyle(
-                                      color: Colors.red,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-
-                          const SizedBox(height: 14),
-
                           const Text(
-                            "By continuing, you agree to Foodgo's Terms & Condition and Privacy Policy.",
+                            "By continuing, you agree to Moji Food's Terms & Conditions.",
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 11),
                           ),

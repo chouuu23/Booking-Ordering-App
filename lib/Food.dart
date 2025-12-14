@@ -2,6 +2,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import 'Search.dart';
+import 'ProductDetails.dart';
+import 'profile_screen.dart';
+import 'home_screen.dart';
+
 // =======================================================
 //                 PRODUCT MODEL
 // =======================================================
@@ -42,12 +47,11 @@ class ProductItem {
 }
 
 // =======================================================
-//                 FETCH API SERVICE
+//                 FETCH PRODUCTS API
 // =======================================================
 
 Future<List<ProductItem>> fetchProducts() async {
   final url = Uri.parse("http://127.0.0.1:8000/api/products/");
-
   final res = await http.get(url);
 
   if (res.statusCode == 200) {
@@ -59,11 +63,13 @@ Future<List<ProductItem>> fetchProducts() async {
 }
 
 // =======================================================
-//                 MAIN PRODUCT SCREEN
+//                 FOOD PAGE SCREEN
 // =======================================================
 
 class FoodPage extends StatefulWidget {
-  const FoodPage({super.key});
+  final String category;
+
+  const FoodPage({super.key, this.category = "All"});
 
   @override
   State<FoodPage> createState() => _FoodPageState();
@@ -72,8 +78,7 @@ class FoodPage extends StatefulWidget {
 class _FoodPageState extends State<FoodPage> {
   late Future<List<ProductItem>> futureProducts;
 
-  // CATEGORY TABS (must match your Django Category IDs)
-  List<Map<String, dynamic>> categories = [
+  final List<Map<String, dynamic>> categories = [
     {"id": 0, "name": "All"},
     {"id": 1, "name": "Food"},
     {"id": 2, "name": "Snack"},
@@ -87,6 +92,13 @@ class _FoodPageState extends State<FoodPage> {
   void initState() {
     super.initState();
     futureProducts = fetchProducts();
+    _applyInitialCategory();
+  }
+
+  void _applyInitialCategory() {
+    final index = categories.indexWhere(
+        (c) => c["name"].toString().toLowerCase() == widget.category.toLowerCase());
+    selectedCategoryIndex = index != -1 ? index : 0;
   }
 
   @override
@@ -100,10 +112,15 @@ class _FoodPageState extends State<FoodPage> {
         title: const Text(
           "Menu",
           style: TextStyle(
-              fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black),
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: Colors.black,
+          ),
         ),
         centerTitle: true,
       ),
+
+      bottomNavigationBar: _bottomNav(context),
 
       body: FutureBuilder<List<ProductItem>>(
         future: futureProducts,
@@ -114,10 +131,10 @@ class _FoodPageState extends State<FoodPage> {
 
           List<ProductItem> products = snapshot.data!;
 
-          // FILTER BY CATEGORY ID
-          if (selectedCategoryIndex != 0) {
-            int catId = categories[selectedCategoryIndex]["id"];
-            products = products.where((p) => p.categoryId == catId).toList();
+          int categoryId = categories[selectedCategoryIndex]["id"];
+
+          if (categoryId != 0) {
+            products = products.where((p) => p.categoryId == categoryId).toList();
           }
 
           return SingleChildScrollView(
@@ -125,7 +142,7 @@ class _FoodPageState extends State<FoodPage> {
               children: [
                 const SizedBox(height: 15),
 
-                // CATEGORY SELECTION ROW
+                // CATEGORY FILTER
                 SizedBox(
                   height: 48,
                   child: ListView.builder(
@@ -133,23 +150,21 @@ class _FoodPageState extends State<FoodPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: categories.length,
                     itemBuilder: (context, index) {
-                      bool selected = selectedCategoryIndex == index;
+                      bool selected = index == selectedCategoryIndex;
+
                       return Padding(
-                        padding: const EdgeInsets.only(right: 12),
+                        padding: const EdgeInsets.only(right: 10),
                         child: ChoiceChip(
                           label: Text(categories[index]["name"]),
                           selected: selected,
                           selectedColor: Colors.orange,
-                          backgroundColor: Colors.grey.shade200,
+                          backgroundColor: Colors.grey.shade300,
                           labelStyle: TextStyle(
                             color: selected ? Colors.white : Colors.black,
-                            fontWeight:
-                                selected ? FontWeight.bold : FontWeight.normal,
+                            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                           ),
                           onSelected: (_) {
-                            setState(() {
-                              selectedCategoryIndex = index;
-                            });
+                            setState(() => selectedCategoryIndex = index);
                           },
                         ),
                       );
@@ -166,8 +181,7 @@ class _FoodPageState extends State<FoodPage> {
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: products.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisExtent: 250,
                       crossAxisSpacing: 18,
@@ -181,6 +195,50 @@ class _FoodPageState extends State<FoodPage> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  // =======================================================
+  //     SHARED BOTTOM NAVIGATION BAR (NO DUPLICATE METHOD)
+  // =======================================================
+
+  Widget _bottomNav(BuildContext context) {
+    return Container(
+      height: 70,
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFA56C),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(20),
+          topRight: Radius.circular(20),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          navButton(context, Icons.home, "Home", false, () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const HomeScreen()),
+            );
+          }),
+
+          navButton(context, Icons.fastfood, "Food", true, () {}),
+
+          navButton(context, Icons.search, "Search", false, () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SearchPage()),
+            );
+          }),
+
+          navButton(context, Icons.person, "Account", false, () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const UserProfileScreen()),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -219,7 +277,6 @@ class ProductGridCard extends StatelessWidget {
             ),
           ),
 
-          // IMAGE
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: Image.network(
@@ -234,32 +291,73 @@ class ProductGridCard extends StatelessWidget {
 
           const SizedBox(height: 10),
 
-          // NAME
           Text(
             item.name,
             style: const TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w600),
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+            textAlign: TextAlign.center,
           ),
 
           const SizedBox(height: 10),
 
-          // ORDER BUTTON
           SizedBox(
             width: 120,
             height: 36,
             child: ElevatedButton(
-              onPressed: () {},
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ProductDetailPage(item: item),
+                  ),
+                );
+              },
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.orange,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20)),
+                  borderRadius: BorderRadius.circular(20),
+                ),
               ),
-              child: const Text("Order Now",
-                  style: TextStyle(color: Colors.white)),
+              child: const Text("Order Now", style: TextStyle(color: Colors.white)),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+// =======================================================
+//     SHARED NAV BUTTON WIDGET (GLOBAL REUSABLE)
+// =======================================================
+
+Widget navButton(
+  BuildContext context,
+  IconData icon,
+  String label,
+  bool active,
+  VoidCallback onTap,
+) {
+  return GestureDetector(
+    onTap: onTap,
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(
+          icon,
+          color: active ? Colors.white : Colors.black54,
+          size: 28,
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            color: active ? Colors.white : Colors.black54,
+            fontSize: 12,
+          ),
+        ),
+      ],
+    ),
+  );
 }

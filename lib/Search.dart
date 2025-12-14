@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'home_screen.dart';
 import 'Food.dart';
-
+import 'ProductDetails.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
@@ -13,25 +12,68 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController searchController = TextEditingController();
 
-  final List<String> categories = [
-    "burger",
-    "vegetarian",
-    "healthy",
-    "wrap",
-    "fast food",
-    "salad",
-    "snack",
-    "sandwich",
-    "sushi",
-    "desserts",
-    "thai",
-    "lunch",
-    "pizza",
-    "kebab",
-    "breakfast",
-    "wings",
-    "desserts",
-  ];
+  final List<String> categories = ["All", "Food", "Snack", "Drink", "Cake"];
+  String selectedCategory = "All";
+
+  List<ProductItem> allProducts = [];
+  List<ProductItem> filteredProducts = [];
+  bool isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    loadProducts();
+  }
+
+  // =============================
+  // LOAD PRODUCTS
+  // =============================
+  Future<void> loadProducts() async {
+    try {
+      allProducts = await fetchProducts();
+      filteredProducts = allProducts;
+    } catch (e) {
+      debugPrint("Load error: $e");
+    }
+
+    if (!mounted) return;
+    setState(() => isLoading = false);
+  }
+
+  // =============================
+  // FILTER LOGIC (SEARCH + CATEGORY)
+  // =============================
+  void applyFilter() {
+  final keyword = searchController.text.toLowerCase();
+
+  // Category ID → Name mapping
+  final Map<int, String> categoryMap = {
+    1: "Food",
+    2: "Snack",
+    3: "Drink",
+    4: "Cake",
+  };
+
+  final results = allProducts.where((item) {
+    final name = item.name.toLowerCase();
+    final desc = item.description.toLowerCase();
+
+    final itemCategory =
+        categoryMap[item.categoryId]?.toLowerCase() ?? "";
+
+    final matchSearch =
+        name.contains(keyword) || desc.contains(keyword);
+
+    final matchCategory = selectedCategory == "All"
+        ? true
+        : itemCategory == selectedCategory.toLowerCase();
+
+    return matchSearch && matchCategory;
+  }).toList();
+
+  setState(() => filteredProducts = results);
+}
+
 
   @override
   Widget build(BuildContext context) {
@@ -39,122 +81,95 @@ class _SearchPageState extends State<SearchPage> {
       backgroundColor: Colors.white,
 
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        automaticallyImplyLeading: true,
         title: const Text(
           "Search",
-          style: TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
         ),
+        backgroundColor: Colors.white,
+        elevation: 0,
         centerTitle: true,
       ),
 
-      // ---------------- BODY ----------------
       body: Padding(
         padding: const EdgeInsets.all(16),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // SEARCH BAR
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade200,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: TextField(
-                  controller: searchController,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: "Search",
-                    border: InputBorder.none,
-                  ),
+        child: Column(
+          children: [
+            // SEARCH BAR
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade200,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: TextField(
+                controller: searchController,
+                onChanged: (_) => applyFilter(),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: "Search for foods...",
+                  border: InputBorder.none,
                 ),
               ),
+            ),
 
-              const SizedBox(height: 20),
+            const SizedBox(height: 14),
 
-              // CATEGORY CHIPS
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: categories.map((cat) {
-                  return Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.orange,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      cat,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
+            // CATEGORY FILTER
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: categories.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final cat = categories[index];
+                  final isActive = cat == selectedCategory;
+
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => selectedCategory = cat);
+                      applyFilter();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isActive ? Colors.orange : Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        cat,
+                        style: TextStyle(
+                          color: isActive ? Colors.white : Colors.black,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   );
-                }).toList(),
+                },
               ),
-            ],
-          ),
-        ),
-      ),
-
-      // ---------------- BOTTOM NAV ----------------
-      bottomNavigationBar: Container(
-        height: 70,
-        decoration: const BoxDecoration(
-          color: Color(0xFFFFA56C),
-          borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(20), topRight: Radius.circular(20)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            navButton(
-              context,
-              Icons.home,
-              "Home",
-              false,
-              () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const HomeScreen()));
-              },
             ),
 
-            navButton(
-              context,
-              Icons.fastfood,
-              "Food",
-              false,
-              () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const FoodPage()));
-              },
-            ),
+            const SizedBox(height: 20),
 
-            navButton(
-              context,
-              Icons.search,
-              "Search",
-              true, // ACTIVE PAGE
-              () {},
-            ),
-
-            navButton(
-              context,
-              Icons.person,
-              "Account",
-              false,
-              () {},
+            // RESULTS
+            Expanded(
+              child: isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : filteredProducts.isEmpty
+                      ? const Center(
+                          child: Text(
+                            "No products found",
+                            style: TextStyle(
+                                fontSize: 18, color: Colors.black45),
+                          ),
+                        )
+                      : ListView.builder(
+                          itemCount: filteredProducts.length,
+                          itemBuilder: (context, index) {
+                            return productCard(filteredProducts[index]);
+                          },
+                        ),
             ),
           ],
         ),
@@ -162,25 +177,65 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  // ---------------- NAV BUTTON WIDGET ----------------
-  Widget navButton(
-      BuildContext context,
-      IconData icon,
-      String label,
-      bool active,
-      Function onTap) {
+  // =============================
+  // PRODUCT CARD
+  // =============================
+  Widget productCard(ProductItem item) {
     return GestureDetector(
-      onTap: () => onTap(),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon,
-              size: 28,
-              color: active ? Colors.white : Colors.black54),
-          Text(label,
-              style: TextStyle(
-                  color: active ? Colors.white : Colors.black54)),
-        ],
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ProductDetailPage(item: item),
+          ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black12,
+              blurRadius: 6,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                item.image,
+                height: 60,
+                width: 60,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.broken_image),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  "\$${item.price}",
+                  style: const TextStyle(
+                      fontSize: 16, color: Colors.orange),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

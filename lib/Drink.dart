@@ -3,6 +3,7 @@ import 'Food.dart';
 import 'home_screen.dart';
 import 'Cake.dart';   // <-- ADD THIS
 import 'Snack.dart';
+import 'profile_screen.dart';
 
 class DrinkPage extends StatefulWidget {
   const DrinkPage({super.key});
@@ -148,7 +149,12 @@ class _DrinkPageState extends State<DrinkPage> {
               () {},
             ),
 
-            navButton(context, Icons.person, "Account", false, () {}),
+            navButton(context, Icons.person, "Account", false, () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const UserProfileScreen()),
+              );
+            }),
           ],
         ),
       ),

@@ -1,6 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'Register.dart';   // <<--- connect to register page
-import 'welcome_screen.dart'; // <<--- after login go to welcome/home
+import 'package:http/http.dart' as http;
+
+import 'Register.dart';
+import 'welcome_screen.dart';
+import 'user_session.dart';     // <-- ADD THIS
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -24,14 +28,56 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  // ----------------- LOGIN API -----------------
+  Future<void> _loginUser() async {
+    final url = Uri.parse("http://127.0.0.1:8000/api/login/");
 
-    // After login → go to WelcomeScreen or Home Screen
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+    final body = jsonEncode({
+      "email": _emailCtrl.text.trim(),
+      "password": _passwordCtrl.text.trim(),
+    });
+
+    final response = await http.post(
+      url,
+      headers: {"Content-Type": "application/json"},
+      body: body,
     );
+
+    print("STATUS CODE: ${response.statusCode}");
+    print("BODY: ${response.body}");
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+
+      String userName = data["data"]["name"];
+      String userEmail = data["data"]["email"];
+
+      // ------------------------------
+      // SAVE USER SESSION HERE
+      // ------------------------------
+      UserSession.saveUser(userName, userEmail);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Welcome $userName")),
+      );
+
+      // GO TO HOME SCREEN
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      );
+    } else {
+      final err = jsonDecode(response.body);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error: ${err['errors']}")),
+      );
+    }
+  }
+
+  void _submit() {
+    if (_formKey.currentState!.validate()) {
+      _loginUser();   // CALL API
+    }
   }
 
   @override
@@ -42,7 +88,6 @@ class _LoginPageState extends State<LoginPage> {
       body: SafeArea(
         child: Stack(
           children: [
-            // **************** TOP HEADER ****************
             Column(
               children: [
                 Container(
@@ -90,7 +135,6 @@ class _LoginPageState extends State<LoginPage> {
               ],
             ),
 
-            // **************** LOGIN FORM CARD ****************
             Align(
               alignment: Alignment.topCenter,
               child: Padding(
@@ -104,6 +148,7 @@ class _LoginPageState extends State<LoginPage> {
                       borderRadius: BorderRadius.circular(18),
                       color: Colors.white,
                     ),
+
                     child: Form(
                       key: _formKey,
                       child: Column(
@@ -117,34 +162,33 @@ class _LoginPageState extends State<LoginPage> {
                               color: Colors.red,
                             ),
                           ),
+
                           const SizedBox(height: 14),
 
-                          // EMAIL
+                          // EMAIL FIELD
                           TextFormField(
                             controller: _emailCtrl,
-                            decoration: const InputDecoration(hintText: 'Email'),
+                            decoration: const InputDecoration(hintText: "Email"),
                             validator: (v) =>
                                 v!.contains("@") ? null : "Enter a valid email",
                           ),
+
                           const SizedBox(height: 12),
 
-                          // PASSWORD
+                          // PASSWORD FIELD
                           TextFormField(
                             controller: _passwordCtrl,
                             obscureText: !_passwordVisible,
                             decoration: InputDecoration(
-                              hintText: 'Password',
+                              hintText: "Password",
                               suffixIcon: IconButton(
                                 icon: Icon(
                                   _passwordVisible
                                       ? Icons.visibility
                                       : Icons.visibility_off,
                                 ),
-                                onPressed: () {
-                                  setState(() {
-                                    _passwordVisible = !_passwordVisible;
-                                  });
-                                },
+                                onPressed: () =>
+                                    setState(() => _passwordVisible = !_passwordVisible),
                               ),
                             ),
                             validator: (v) =>
@@ -171,7 +215,7 @@ class _LoginPageState extends State<LoginPage> {
 
                           const SizedBox(height: 10),
 
-                          // GO TO REGISTER PAGE
+                          // GO TO REGISTER
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -182,15 +226,15 @@ class _LoginPageState extends State<LoginPage> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) => const RegisterPage(),
-                                    ),
+                                        builder: (_) => const RegisterPage()),
                                   );
                                 },
                                 child: const Text(
                                   "Register",
                                   style: TextStyle(
-                                      color: Colors.red,
-                                      fontWeight: FontWeight.bold),
+                                    color: Colors.red,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                             ],
