@@ -1,16 +1,24 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'api_config.dart';
 import 'cart_model.dart';
+import 'table_model.dart';
+import 'reservation_list_page.dart';
 import 'payment.dart';
-import 'booking_screen.dart';
+import 'home_screen.dart';
+import 'user_session.dart';
+import 'Food.dart';
+import 'booking_model.dart'; // ✅ ADD THIS
 
 class UserInfoScreen extends StatefulWidget {
   final int guests;
   final String date;
   final String time;
-  final List<int> selectedTables;
+  final List<SelectedTable> selectedTables;
   final List<CartItem> foodList;
+  final double totalAmount;
 
   const UserInfoScreen({
     super.key,
@@ -19,6 +27,7 @@ class UserInfoScreen extends StatefulWidget {
     required this.time,
     required this.selectedTables,
     required this.foodList,
+    required this.totalAmount,
   });
 
   @override
@@ -29,6 +38,31 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
   final TextEditingController nameController = TextEditingController();
   final TextEditingController phoneController = TextEditingController();
 
+  bool isLoading = false;
+
+  // ================= LOAD USER =================
+  @override
+  void initState() {
+    super.initState();
+    _loadUserInfo();
+  }
+
+  Future<void> _loadUserInfo() async {
+    final token = UserSession.token;
+    if (token == null) return;
+
+    final response = await http.get(
+      Uri.parse("${ApiConfig.baseUrl}/me/"),
+      headers: {"Authorization": "Bearer $token"},
+    );
+
+    if (response.statusCode == 200 && mounted) {
+      final data = jsonDecode(response.body);
+      nameController.text = data["username"] ?? "";
+      phoneController.text = data["phone"] ?? "";
+    }
+  }
+
   @override
   void dispose() {
     nameController.dispose();
@@ -36,31 +70,177 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
     super.dispose();
   }
 
-  // ================== TOTAL FROM CART ==================
-  double _cartTotal(BuildContext context) {
-    return Provider.of<CartService>(context, listen: false).totalPrice;
+  // =========================================================
+  // ✅ SAVE BOOKING LOCALLY (Pay at Shop)
+  // =========================================================
+  Future<void> _saveBookingLocally() async {
+    final booking = BookingModel(
+      name: nameController.text.trim(),
+      phone: phoneController.text.trim(),
+      guests: widget.guests,
+      date: widget.date,
+      time: widget.time,
+      table:
+          widget.selectedTables.map((t) => "Table ${t.id}").join(", "),
+      items: widget.foodList
+          .map((i) => {
+                "name": i.name,
+                "qty": i.quantity,
+                "price": i.price,
+              })
+          .toList(),
+      total: widget.totalAmount,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      "booking_data",
+      jsonEncode(booking.toJson()),
+    );
   }
 
-  // ================== FOOD SUBTOTAL ==================
-  double _foodTotal() {
-    double total = 0;
-    for (final item in widget.foodList) {
-      total += item.price * item.quantity;
+  // =========================================================
+  // PAY AT SHOP → SAVE + API + HOME
+  // =========================================================
+  Future<void> _payAtShop() async {
+    final token = UserSession.token;
+    if (token == null) return;
+
+    if (widget.foodList.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("No items selected")),
+      );
+      return;
     }
-    return total;
+
+    setState(() => isLoading = true);
+
+    final response = await http.post(
+      Uri.parse("${ApiConfig.baseUrl}/pay-at-shop/"),
+
+      headers: {
+        "Authorization": "Bearer $token",
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        "table": widget.selectedTables.first.id,
+        "guests": widget.guests,
+        "date": widget.date,
+        "time": widget.time,
+        "items": widget.foodList
+            .map((i) => {
+                  "product": i.productId,
+                  "quantity": i.quantity,
+                })
+            .toList(),
+      }),
+    );
+
+    setState(() => isLoading = false);
+
+    if (response.statusCode == 201 && mounted) {
+      // ✅ SAVE BOOKING LOCALLY
+      await _saveBookingLocally();
+
+      // ✅ GO HOME
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+        (_) => false,
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Failed: ${response.body}")),
+      );
+    }
   }
 
+  // =========================================================
+  // PAY NOW → OLD SYSTEM (UNCHANGED)
+  // =========================================================
+  Future<int?> _createBookingForPayNow() async {
+    final token = UserSession.token;
+    if (token == null) return null;
+
+    final response = await http.post(
+      Uri.parse("${ApiConfig.baseUrl}/bookings/"),
+      headers: {
+        "Authorization": "Bearer $token",
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        "guests": widget.guests,
+        "date": widget.date,
+        "time": widget.time,
+        "customer_name": nameController.text.trim(),
+        "customer_phone": phoneController.text.trim(),
+      }),
+    );
+
+    if (response.statusCode == 201) {
+      return jsonDecode(response.body)["id"];
+    }
+
+    return null;
+  }
+
+  // =========================================================
+  // PAYMENT DIALOG
+  // =========================================================
+  void _showPaymentDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        title: const Text("Choose Payment Method"),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await _payAtShop();
+            },
+            child: const Text("Pay at Shop"),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context);
+
+              final bookingId = await _createBookingForPayNow();
+              if (bookingId == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Failed to create booking")),
+                );
+                return;
+              }
+
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => QrPaymentScreen(
+                    bookingId: bookingId,
+                    amount: widget.totalAmount,
+                    method: "ABA",
+                    userName: nameController.text.trim(),
+                  ),
+                ),
+              );
+            },
+            child: const Text("Pay Now"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =========================================================
+  // UI
+  // =========================================================
   @override
   Widget build(BuildContext context) {
-    final double totalAmount = _cartTotal(context);
-
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7F9),
       appBar: AppBar(
-        title: const Text("User Information"),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
+        title: const Text("Profile"),
+        backgroundColor: Colors.red,
       ),
       body: Column(
         children: [
@@ -68,120 +248,37 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ================== INPUT ==================
-                  _inputField(
-                    controller: nameController,
-                    hint: "Customer Name",
-                  ),
+                  _input(nameController, "Customer Name"),
                   const SizedBox(height: 12),
-                  _inputField(
-                    controller: phoneController,
-                    hint: "Phone Number",
-                    keyboardType: TextInputType.phone,
-                  ),
-
+                  _input(phoneController, "Phone Number",
+                      type: TextInputType.phone),
                   const SizedBox(height: 24),
-
-                  // ================== SELECTION ==================
-                  const Text(
-                    "Your Selection",
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  _summaryCard(),
+                  const SizedBox(height: 16),
+                  _foodList(),
+                  const SizedBox(height: 16),
+                  _totalCard(),
                   const SizedBox(height: 12),
-
-                  _selectionCard(totalAmount),
-
-                  const SizedBox(height: 24),
-
-                  // ================== FOOD LIST (ONLY IF EXISTS) ==================
-                  if (widget.foodList.isNotEmpty) ...[
-                    const Text(
-                      "Food Ordered",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    for (final item in widget.foodList)
-                      _foodItem(item),
-
-                    const SizedBox(height: 8),
-
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        "Food Total: \$${_foodTotal().toStringAsFixed(2)}",
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
+                  _addMoreButton(),
                 ],
               ),
             ),
           ),
-
-          // ================== OK BUTTON ==================
           Padding(
             padding: const EdgeInsets.all(16),
             child: SizedBox(
               width: double.infinity,
-              height: 54,
+              height: 56,
               child: ElevatedButton(
-                onPressed: () async {
-                  if (nameController.text.isEmpty ||
-                      phoneController.text.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text("Please fill all fields"),
+                onPressed: isLoading ? null : _showPaymentDialog,
+                child: isLoading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text(
+                        "OK",
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold),
                       ),
-                    );
-                    return;
-                  }
-
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => QrPaymentScreen(
-                        amount: totalAmount,
-                        method: "ABA PAY",
-                        studentName: nameController.text,
-                        onPaid: () async {
-                          return await createBooking(
-                            guests: widget.guests,
-                            date: widget.date,
-                            time: widget.time,
-                            customerName: nameController.text,
-                            customerPhone: phoneController.text,
-                          );
-                        },
-                      ),
-                    ),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF8A50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text(
-                  "OK",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
               ),
             ),
           ),
@@ -190,36 +287,21 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
     );
   }
 
-  // ================== UI HELPERS ==================
-
-  Widget _inputField({
-    required TextEditingController controller,
-    required String hint,
-    TextInputType keyboardType = TextInputType.text,
-  }) {
+  // ================= HELPERS =================
+  Widget _input(TextEditingController c, String hint,
+      {TextInputType type = TextInputType.text}) {
     return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
+      controller: c,
+      keyboardType: type,
       decoration: InputDecoration(
         hintText: hint,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
 
-  Widget _selectionCard(double totalAmount) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
+  Widget _summaryCard() {
+    return Card(
       child: Column(
         children: [
           _row("Guests", widget.guests.toString()),
@@ -227,70 +309,77 @@ class _UserInfoScreenState extends State<UserInfoScreen> {
           _row("Time", widget.time),
           _row(
             "Table",
-            "No. ${widget.selectedTables.join(', ')}",
-          ),
-          const Divider(height: 20),
-          _row(
-            "Total",
-            "\$${totalAmount.toStringAsFixed(2)}",
+            widget.selectedTables.map((t) => "Table ${t.id}").join(", "),
           ),
         ],
       ),
     );
   }
 
-  Widget _row(String label, String value) {
+  Widget _foodList() {
+    if (widget.foodList.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: Column(
+        children: widget.foodList
+            .map((i) => _row(
+                "${i.name} x${i.quantity}",
+                "\$${(i.price * i.quantity).toStringAsFixed(2)}"))
+            .toList(),
+      ),
+    );
+  }
+
+  Widget _totalCard() {
+    return Card(
+      color: Colors.orange.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text("Total Payment",
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              "\$${widget.totalAmount.toStringAsFixed(2)}",
+              style: const TextStyle(
+                  color: Colors.orange,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(String l, String v) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Colors.grey)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(l),
+          Text(v, style: const TextStyle(fontWeight: FontWeight.bold)),
         ],
       ),
     );
   }
 
-  Widget _foodItem(CartItem item) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          const CircleAvatar(
-            backgroundColor: Color(0xFFFDE8DC),
-            child: Icon(Icons.fastfood, color: Colors.orange),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  "Qty: ${item.quantity}",
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey,
-                  ),
-                ),
-              ],
+  Widget _addMoreButton() {
+    return OutlinedButton.icon(
+      icon: const Icon(Icons.add),
+      label: const Text("Add More"),
+      onPressed: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => FoodPage(
+              isAddMore: true,
+              existingFoods: widget.foodList,
             ),
           ),
-          Text(
-            "\$${(item.price * item.quantity).toStringAsFixed(2)}",
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

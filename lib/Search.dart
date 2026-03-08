@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+
 import 'Food.dart';
+import 'home_screen.dart';
 import 'ProductDetails.dart';
+import 'profile_screen.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
@@ -25,9 +28,6 @@ class _SearchPageState extends State<SearchPage> {
     loadProducts();
   }
 
-  // =============================
-  // LOAD PRODUCTS
-  // =============================
   Future<void> loadProducts() async {
     try {
       allProducts = await fetchProducts();
@@ -40,53 +40,46 @@ class _SearchPageState extends State<SearchPage> {
     setState(() => isLoading = false);
   }
 
-  // =============================
-  // FILTER LOGIC (SEARCH + CATEGORY)
-  // =============================
   void applyFilter() {
-  final keyword = searchController.text.toLowerCase();
+    final keyword = searchController.text.toLowerCase();
 
-  // Category ID → Name mapping
-  final Map<int, String> categoryMap = {
-    1: "Food",
-    2: "Snack",
-    3: "Drink",
-    4: "Cake",
-  };
+    final Map<int, String> categoryMap = {
+      1: "Food",
+      2: "Snack",
+      3: "Drink",
+      4: "Cake",
+    };
 
-  final results = allProducts.where((item) {
-    final name = item.name.toLowerCase();
-    final desc = item.description.toLowerCase();
+    final results = allProducts.where((item) {
+      final name = item.name.toLowerCase();
+      final desc = item.description.toLowerCase();
+      final itemCategory =
+          categoryMap[item.categoryId]?.toLowerCase() ?? "";
 
-    final itemCategory =
-        categoryMap[item.categoryId]?.toLowerCase() ?? "";
+      final matchSearch =
+          name.contains(keyword) || desc.contains(keyword);
 
-    final matchSearch =
-        name.contains(keyword) || desc.contains(keyword);
+      final matchCategory = selectedCategory == "All"
+          ? true
+          : itemCategory == selectedCategory.toLowerCase();
 
-    final matchCategory = selectedCategory == "All"
-        ? true
-        : itemCategory == selectedCategory.toLowerCase();
+      return matchSearch && matchCategory;
+    }).toList();
 
-    return matchSearch && matchCategory;
-  }).toList();
-
-  setState(() => filteredProducts = results);
-}
-
+    setState(() => filteredProducts = results);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colors.background,
+      bottomNavigationBar: _customBottomNav(context, colors),
 
       appBar: AppBar(
-        title: const Text(
-          "Search",
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
-        ),
-        backgroundColor: Colors.white,
-        elevation: 0,
+        title: const Text("Search"),
         centerTitle: true,
       ),
 
@@ -98,7 +91,7 @@ class _SearchPageState extends State<SearchPage> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: Colors.grey.shade200,
+                color: colors.surfaceVariant,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: TextField(
@@ -132,15 +125,19 @@ class _SearchPageState extends State<SearchPage> {
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
-                        color: isActive ? Colors.orange : Colors.grey.shade200,
+                        color:
+                            isActive ? colors.primary : colors.surfaceVariant,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
                         cat,
                         style: TextStyle(
-                          color: isActive ? Colors.white : Colors.black,
+                          color:
+                              isActive ? colors.onPrimary : colors.onSurface,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -157,17 +154,20 @@ class _SearchPageState extends State<SearchPage> {
               child: isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : filteredProducts.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             "No products found",
-                            style: TextStyle(
-                                fontSize: 18, color: Colors.black45),
+                            style: theme.textTheme.titleMedium,
                           ),
                         )
                       : ListView.builder(
                           itemCount: filteredProducts.length,
                           itemBuilder: (context, index) {
-                            return productCard(filteredProducts[index]);
+                            return productCard(
+                              filteredProducts[index],
+                              colors,
+                              theme,
+                            );
                           },
                         ),
             ),
@@ -177,10 +177,12 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  // =============================
-  // PRODUCT CARD
-  // =============================
-  Widget productCard(ProductItem item) {
+  // ================= PRODUCT CARD =================
+  Widget productCard(
+    ProductItem item,
+    ColorScheme colors,
+    ThemeData theme,
+  ) {
     return GestureDetector(
       onTap: () {
         Navigator.push(
@@ -194,7 +196,7 @@ class _SearchPageState extends State<SearchPage> {
         padding: const EdgeInsets.all(12),
         margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colors.surface,
           borderRadius: BorderRadius.circular(14),
           boxShadow: const [
             BoxShadow(
@@ -221,21 +223,90 @@ class _SearchPageState extends State<SearchPage> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  item.name,
-                  style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.bold),
-                ),
+                Text(item.name, style: theme.textTheme.titleMedium),
                 const SizedBox(height: 4),
                 Text(
                   "\$${item.price}",
-                  style: const TextStyle(
-                      fontSize: 16, color: Colors.orange),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colors.primary,
+                  ),
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  // ================= NAV ITEM =================
+  Widget _navItem(
+    IconData icon,
+    String label,
+    bool isActive,
+    VoidCallback onTap,
+    ColorScheme colors,
+  ) {
+    return InkWell(
+      onTap: onTap,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            color: isActive ? colors.onPrimary : colors.onSurface,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: isActive ? colors.onPrimary : colors.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ================= BOTTOM NAV =================
+  Widget _customBottomNav(BuildContext context, ColorScheme colors) {
+    return Container(
+      height: 72,
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          _navItem(Icons.home, "Home", false, () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const HomeScreen()),
+            );
+          }, colors),
+          _navItem(Icons.fastfood, "Food", false, () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const FoodPage()),
+            );
+          }, colors),
+          _navItem(Icons.search, "Search", true, () {}, colors),
+          _navItem(Icons.person, "Account", false, () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const UserProfileScreen(),
+              ),
+            );
+          }, colors),
+        ],
       ),
     );
   }

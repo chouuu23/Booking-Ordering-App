@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-
 class CalendarPage extends StatefulWidget {
   const CalendarPage({super.key});
 
@@ -20,8 +19,10 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7F6),
+      backgroundColor: theme.colorScheme.background,
 
       appBar: AppBar(
         title: const Text(
@@ -29,16 +30,17 @@ class _CalendarPageState extends State<CalendarPage> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
-        backgroundColor: Colors.white,
+        backgroundColor: theme.colorScheme.surface,
+        foregroundColor: theme.colorScheme.onSurface,
         elevation: 0,
       ),
 
       body: Column(
         children: [
-          _calendarHeader(),
-          _calendarGrid(),
+          _calendarHeader(theme),
+          _calendarGrid(theme),
           const SizedBox(height: 16),
-          _eventSection(),
+          _eventSection(theme),
         ],
       ),
     );
@@ -47,7 +49,7 @@ class _CalendarPageState extends State<CalendarPage> {
   // =============================
   // HEADER (MONTH + YEAR)
   // =============================
-  Widget _calendarHeader() {
+  Widget _calendarHeader(ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
@@ -55,12 +57,11 @@ class _CalendarPageState extends State<CalendarPage> {
         children: [
           Text(
             DateFormat("MMMM yyyy").format(selectedDate),
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
+            style: theme.textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
-          Icon(Icons.calendar_month, color: Colors.orange),
+          Icon(Icons.calendar_month,
+              color: theme.colorScheme.primary),
         ],
       ),
     );
@@ -69,7 +70,7 @@ class _CalendarPageState extends State<CalendarPage> {
   // =============================
   // CALENDAR GRID
   // =============================
-  Widget _calendarGrid() {
+  Widget _calendarGrid(ThemeData theme) {
     final daysInMonth =
         DateUtils.getDaysInMonth(selectedDate.year, selectedDate.month);
     final firstDay =
@@ -80,13 +81,13 @@ class _CalendarPageState extends State<CalendarPage> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: Colors.black12,
+              color: theme.shadowColor.withOpacity(0.1),
               blurRadius: 6,
-              offset: Offset(0, 3),
+              offset: const Offset(0, 3),
             )
           ],
         ),
@@ -105,8 +106,8 @@ class _CalendarPageState extends State<CalendarPage> {
             }
 
             final day = index - firstDay + 2;
-            final date = DateTime(
-                selectedDate.year, selectedDate.month, day);
+            final date =
+                DateTime(selectedDate.year, selectedDate.month, day);
 
             final isSelected = DateUtils.isSameDay(date, selectedDate);
             final hasEvent =
@@ -116,7 +117,9 @@ class _CalendarPageState extends State<CalendarPage> {
               onTap: () => setState(() => selectedDate = date),
               child: Container(
                 decoration: BoxDecoration(
-                  color: isSelected ? Colors.orange : Colors.grey.shade100,
+                  color: isSelected
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.surfaceVariant,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Stack(
@@ -127,8 +130,8 @@ class _CalendarPageState extends State<CalendarPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: isSelected
-                            ? Colors.white
-                            : Colors.black,
+                            ? theme.colorScheme.onPrimary
+                            : theme.colorScheme.onSurface,
                       ),
                     ),
                     if (hasEvent)
@@ -137,8 +140,8 @@ class _CalendarPageState extends State<CalendarPage> {
                         child: Container(
                           width: 6,
                           height: 6,
-                          decoration: const BoxDecoration(
-                            color: Colors.red,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.error,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -156,7 +159,7 @@ class _CalendarPageState extends State<CalendarPage> {
   // =============================
   // EVENTS LIST
   // =============================
-  Widget _eventSection() {
+  Widget _eventSection(ThemeData theme) {
     final key = DateFormat("yyyy-MM-dd").format(selectedDate);
     final dayEvents = events[key] ?? [];
 
@@ -164,10 +167,11 @@ class _CalendarPageState extends State<CalendarPage> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: dayEvents.isEmpty
-            ? const Center(
+            ? Center(
                 child: Text(
                   "No events for this day",
-                  style: TextStyle(color: Colors.black45),
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: theme.hintColor),
                 ),
               )
             : ListView.builder(
@@ -177,26 +181,25 @@ class _CalendarPageState extends State<CalendarPage> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: theme.colorScheme.surface,
                       borderRadius: BorderRadius.circular(14),
-                      boxShadow: const [
+                      boxShadow: [
                         BoxShadow(
-                          color: Colors.black12,
+                          color: theme.shadowColor.withOpacity(0.1),
                           blurRadius: 5,
                         )
                       ],
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.event, color: Colors.orange),
+                        Icon(Icons.event,
+                            color: theme.colorScheme.primary),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             dayEvents[index],
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                            ),
+                            style: theme.textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w500),
                           ),
                         ),
                       ],

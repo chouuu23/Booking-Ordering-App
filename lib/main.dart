@@ -1,36 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'cart_model.dart';
-import 'welcome.dart';
 
-void main() {
+import 'cart_model.dart';
+import 'auth_provider.dart';
+import 'favorite_provider.dart';
+import 'welcome.dart';
+import 'user_session.dart';
+import 'theme_provider.dart';
+import 'app_theme.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // ✅ Restore JWT token ONLY (no context here)
+  await UserSession.restoreLogin();
+
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => CartService.instance,   // Enable global Cart Provider
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => CartService()),
+        ChangeNotifierProvider(create: (_) => FavoriteProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+      ],
       child: const AUBApp(),
     ),
   );
 }
 
+// ===============================
+// ROOT APP
+// ===============================
 class AUBApp extends StatelessWidget {
   const AUBApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Moji Food',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        fontFamily: 'KhmerMool1',
-      ),
-      home: const SplashScreen(),
+    return Consumer<ThemeProvider>(
+      builder: (context, themeProvider, _) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'Moji Food',
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: themeProvider.themeMode,
+          home: const SplashScreen(),
+        );
+      },
     );
   }
 }
 
-/// ---------------- Splash Screen ----------------
+// ===============================
+// SPLASH SCREEN
+// ===============================
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -42,13 +65,33 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 3), () {
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const WelcomePage()),
-      );
-    });
+    _initApp();
+  }
+
+  Future<void> _initApp() async {
+    final auth = context.read<AuthProvider>();
+
+    // ✅ Load cached data
+    await auth.loadUser();
+
+    // ✅ Fetch latest user data (avatar, phone, etc.)
+    if (auth.isLoggedIn) {
+      await auth.fetchMe();
+    }
+
+    if (!mounted) return;
+
+    // Small delay for splash UX
+    await Future.delayed(const Duration(seconds: 2));
+
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const WelcomePage(),
+      ),
+    );
   }
 
   @override
@@ -71,7 +114,9 @@ class _SplashScreenState extends State<SplashScreen> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 20),
-            const CircularProgressIndicator(color: Colors.teal),
+            const CircularProgressIndicator(
+              color: Color(0xFFFF6B35),
+            ),
           ],
         ),
       ),

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'welcome_screen.dart';
 import 'Login.dart';
+import 'api_config.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -16,9 +16,11 @@ class _RegisterPageState extends State<RegisterPage> {
 
   bool _passwordVisible = false;
   bool _confirmPasswordVisible = false;
+  bool _loading = false;
 
   final _usernameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmPasswordCtrl = TextEditingController();
 
@@ -26,203 +28,215 @@ class _RegisterPageState extends State<RegisterPage> {
   void dispose() {
     _usernameCtrl.dispose();
     _emailCtrl.dispose();
+    _phoneCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmPasswordCtrl.dispose();
     super.dispose();
   }
 
-  // ----------------------------- API Call -----------------------------
+  // ================= REGISTER API =================
   Future<void> _registerUser() async {
-    final url = Uri.parse("http://127.0.0.1:8000/api/register/");
-    // Use 10.0.2.2 for Android emulator. Use 127.0.0.1 for Windows.
+    setState(() => _loading = true);
 
-    final body = jsonEncode({
-      "name": _usernameCtrl.text.trim(),
-      "email": _emailCtrl.text.trim(),
-      "password": _passwordCtrl.text.trim(),
-      "confirm_password": _confirmPasswordCtrl.text.trim(),
-    });
+    final url = Uri.parse("${ApiConfig.baseUrl}/register/");
 
-    final headers = {"Content-Type": "application/json"};
+    final response = await http.post(
+      url,
+      headers: {"Content-Type": "application/json"},
+      body: jsonEncode({
+        "username": _usernameCtrl.text.trim(),
+        "email": _emailCtrl.text.trim(),
+        "phone": _phoneCtrl.text.trim(),
+        // 🔴 If your backend requires password1/password2,
+        // change these two lines accordingly
+        "password": _passwordCtrl.text.trim(),
+      }),
+    );
 
-    final response = await http.post(url, headers: headers, body: body);
+    if (!mounted) return;
+    setState(() => _loading = false);
 
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final data = jsonDecode(response.body);
+    // DEBUG (you can remove later)
+    print("STATUS: ${response.statusCode}");
+    print("BODY: ${response.body}");
 
+    if (response.statusCode == 201) {
+      // ✅ SUCCESS TOAST
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(data["message"])),
+        const SnackBar(
+          content: Text("Register successfully"),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
       );
 
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-      );
+      // ⏳ wait so user sees the toast
+      Future.delayed(const Duration(seconds: 2), () {
+        Navigator.pushReplacement(
+  context,
+  MaterialPageRoute(
+    builder: (_) => LoginPage(
+      initialUsername: _usernameCtrl.text.trim(),
+      initialPassword: _passwordCtrl.text.trim(),
+    ),
+  ),
+);
+
+      });
     } else {
-      final err = jsonDecode(response.body);
+      // ✅ SHOW REAL BACKEND ERROR
+      String errorMessage = "Registration failed";
+
+      try {
+        final body = jsonDecode(response.body);
+
+        if (body is Map) {
+          if (body["error"] != null) {
+            errorMessage = body["error"];
+          } else if (body["message"] != null) {
+            errorMessage = body["message"];
+          } else if (body.values.isNotEmpty) {
+            errorMessage = body.values.first.toString();
+          }
+        }
+      } catch (_) {}
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: ${err['errors']}")),
+        SnackBar(
+          content: Text(errorMessage),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
       );
     }
   }
 
+  // ================= SUBMIT =================
   void _submit() {
-    if (_formKey.currentState!.validate()) {
-      _registerUser();
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_passwordCtrl.text != _confirmPasswordCtrl.text) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Passwords do not match"),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
     }
+
+    if (_loading) return;
+    _registerUser();
   }
 
+  // ================= UI =================
   @override
   Widget build(BuildContext context) {
-    final topHeight = MediaQuery.of(context).size.height * 0.36;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return Scaffold(
+      backgroundColor: colors.primaryContainer,
+      resizeToAvoidBottomInset: true,
       body: SafeArea(
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                Container(
-                  height: topHeight,
-                  width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFFD9B3),
-                    borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(26),
-                      bottomRight: Radius.circular(26),
-                    ),
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'MOJI FOOD',
-                          style: TextStyle(
-                            fontSize: 30,
-                            letterSpacing: 1.2,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFFCC6A2F),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Container(
-                          width: 110,
-                          height: 110,
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                            border: Border.all(
-                              color: Colors.blueAccent,
-                              width: 3,
-                            ),
-                          ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/images/Logo.jpg',
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: Column(
+            children: [
+              // HEADER
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(26),
+                    bottomRight: Radius.circular(26),
                   ),
                 ),
-                Expanded(child: Container()),
-              ],
-            ),
+                child: Column(
+                  children: [
+                    
 
-            Align(
-              alignment: Alignment.topCenter,
-              child: Padding(
-                padding: EdgeInsets.only(top: topHeight - 40, left: 18, right: 18),
+                    const SizedBox(height: 16),
+                    Container(
+                      width: 110,
+                      height: 110,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colors.surface,
+                        border: Border.all(color: colors.primary, width: 3),
+                      ),
+                      child: ClipOval(
+                        child: Image.asset(
+                          "assets/images/Logo.jpg",
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      "MOJI FOOD",
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: const Color.fromARGB(255, 255, 253, 253), // brand orange
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // FORM CARD
+              Padding(
+                padding: const EdgeInsets.all(18),
                 child: Material(
                   elevation: 6,
                   borderRadius: BorderRadius.circular(18),
-                  child: Container(
+                  color: colors.surface,
+                  child: Padding(
                     padding: const EdgeInsets.all(20),
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-
                     child: Form(
                       key: _formKey,
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
+                          Text(
                             "Register",
-                            style: TextStyle(
-                              fontSize: 24,
+                            style: theme.textTheme.headlineSmall?.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: Colors.red,
+                              color: colors.primary,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            "Register now and get a discount!",
-                            style: TextStyle(fontSize: 12, color: Colors.black54),
-                          ),
-
+                          const Text("Register now and get a discount!"),
                           const SizedBox(height: 18),
 
-                          TextFormField(
-                            controller: _usernameCtrl,
-                            decoration: const InputDecoration(hintText: "Username"),
-                            validator: (v) =>
-                                v!.isEmpty ? "Please enter username" : null,
+                          _input(_usernameCtrl, "Username"),
+                          _input(_emailCtrl, "Email"),
+                          _input(
+                            _phoneCtrl,
+                            "Phone Number",
+                            keyboard: TextInputType.phone,
                           ),
-                          const SizedBox(height: 12),
 
-                          TextFormField(
-                            controller: _emailCtrl,
-                            decoration: const InputDecoration(hintText: 'Email'),
-                            validator: (v) {
-                              if (v!.isEmpty) return "Enter email";
-                              if (!v.contains("@")) return "Invalid email";
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 12),
-
-                          TextFormField(
+                          _passwordField(
                             controller: _passwordCtrl,
-                            obscureText: !_passwordVisible,
-                            decoration: InputDecoration(
-                              hintText: 'Password',
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                    _passwordVisible ? Icons.visibility : Icons.visibility_off),
-                                onPressed: () {
-                                  setState(() => _passwordVisible = !_passwordVisible);
-                                },
-                              ),
+                            label: "Password",
+                            visible: _passwordVisible,
+                            toggle: () => setState(
+                              () => _passwordVisible = !_passwordVisible,
                             ),
-                            validator: (v) =>
-                                v!.length < 6 ? "Min 6 characters" : null,
                           ),
-                          const SizedBox(height: 12),
-
-                          TextFormField(
+                          _passwordField(
                             controller: _confirmPasswordCtrl,
-                            obscureText: !_confirmPasswordVisible,
-                            decoration: InputDecoration(
-                              hintText: 'Confirm Password',
-                              suffixIcon: IconButton(
-                                icon: Icon(_confirmPasswordVisible
-                                    ? Icons.visibility
-                                    : Icons.visibility_off),
-                                onPressed: () {
-                                  setState(() =>
-                                      _confirmPasswordVisible = !_confirmPasswordVisible);
-                                },
-                              ),
+                            label: "Confirm Password",
+                            visible: _confirmPasswordVisible,
+                            toggle: () => setState(
+                              () => _confirmPasswordVisible =
+                                  !_confirmPasswordVisible,
                             ),
-                            validator: (v) =>
-                                v != _passwordCtrl.text ? "Passwords do not match" : null,
                           ),
 
                           const SizedBox(height: 20),
@@ -231,39 +245,58 @@ class _RegisterPageState extends State<RegisterPage> {
                             width: double.infinity,
                             height: 52,
                             child: ElevatedButton(
-                              onPressed: _submit,
+                              onPressed: _loading ? null : _submit,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.orange,
+                                foregroundColor: Colors.white,
+                                backgroundColor: const Color(
+                                  0xFFFF6B35,
+                                ), // darker brand orange
+                                disabledBackgroundColor: const Color(
+                                  0xFFFF6B35,
+                                ),
+
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(26),
                                 ),
                               ),
-                              child: const Text("Register", style: TextStyle(fontSize: 16)),
+                              child: _loading
+                                  ? const SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.5,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Text(
+                                      "Register",
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                             ),
                           ),
 
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
 
                           GestureDetector(
                             onTap: () {
-                              Navigator.pushReplacement(context,
-                                MaterialPageRoute(builder: (_) => const LoginPage()));
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const LoginPage(),
+                                ),
+                              );
                             },
-                            child: const Text(
+                            child: Text(
                               "Already have an account? Login",
                               style: TextStyle(
-                                color: Colors.red,
+                                color: colors.primary,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                          ),
-
-                          const SizedBox(height: 10),
-
-                          const Text(
-                            "By continuing, you agree to Moji Food's Terms & Conditions.",
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 11),
                           ),
                         ],
                       ),
@@ -271,9 +304,49 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  // ================= HELPERS =================
+  Widget _input(
+    TextEditingController c,
+    String hint, {
+    TextInputType keyboard = TextInputType.text,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: c,
+        keyboardType: keyboard,
+        decoration: InputDecoration(hintText: hint),
+        validator: (v) => v == null || v.isEmpty ? "Required" : null,
+      ),
+    );
+  }
+
+  Widget _passwordField({
+    required TextEditingController controller,
+    required String label,
+    required bool visible,
+    required VoidCallback toggle,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: controller,
+        obscureText: !visible,
+        decoration: InputDecoration(
+          hintText: label,
+          suffixIcon: IconButton(
+            icon: Icon(visible ? Icons.visibility : Icons.visibility_off),
+            onPressed: toggle,
+          ),
+        ),
+        validator: (v) => v != null && v.length < 6 ? "Min 6 characters" : null,
       ),
     );
   }

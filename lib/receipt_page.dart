@@ -2,214 +2,206 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-class ReceiptPage extends StatefulWidget {
-  final int receiptId;
+import 'cart_model.dart';
+import 'payment.dart';
+import 'api_config.dart';
+import 'user_session.dart';
 
-  const ReceiptPage({super.key, required this.receiptId});
+class ReceiptPage extends StatelessWidget {
+  final String address;
+  final String name;
+  final String phone;
+  final double deliveryFee;
+  final List<CartItem> foodList;
 
-  @override
-  State<ReceiptPage> createState() => _ReceiptPageState();
-}
+  const ReceiptPage({
+    super.key,
+    required this.address,
+    required this.name,
+    required this.phone,
+    required this.deliveryFee,
+    required this.foodList,
+  });
 
-class _ReceiptPageState extends State<ReceiptPage> {
-  Map<String, dynamic>? receipt;
-  bool loading = true;
-  bool error = false;
+  // ================= CREATE BOOKING =================
+  Future<int?> _createBooking() async {
+    final token = UserSession.token;
+    if (token == null) return null;
 
-  @override
-  void initState() {
-    super.initState();
-    fetchReceipt();
-  }
+    final now = DateTime.now();
+    final date =
+        "${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+    final time =
+        "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:00";
 
-  Future<void> fetchReceipt() async {
-  final url = Uri.parse(
-    "http://192.168.1.10:8000/api/receipts/${widget.receiptId}/",
-  );
+    final response = await http.post(
+      Uri.parse("${ApiConfig.baseUrl}/bookings/"),
+      headers: {
+        "Authorization": "Bearer $token",
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        // ✅ REQUIRED BY BACKEND
+        "guests": 1,
+        "date": date,
+        "time": time,
 
-  try {
-    final response = await http.get(url);
+        // ✅ CUSTOMER INFO
+        "customer_name": name,
+        "customer_phone": phone,
+        "address": address,
 
-    if (response.statusCode == 200) {
-      setState(() {
-        receipt = jsonDecode(response.body);
-        loading = false;
-      });
-    } else {
-      setState(() {
-        error = true;
-      });
+        // ✅ ORDER ITEMS
+        "items": foodList
+            .map((i) => {
+                  "product": i.productId,
+                  "quantity": i.quantity,
+                })
+            .toList(),
+      }),
+    );
+
+    if (response.statusCode != 201) {
+      debugPrint("BOOKING CREATE FAILED: ${response.body}");
+      return null;
     }
-  } catch (e) {
-    setState(() {
-      error = true;
-    });
+
+    return jsonDecode(response.body)["id"];
   }
-}
-
-
-  // ---------------- UI BUILD ----------------
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (error || receipt == null) {
-      return const Scaffold(
-        body: Center(child: Text("Failed to load receipt")),
-      );
-    }
-
-    final items = receipt!["items"] as List<dynamic>;
-    final subtotal = receipt!["subtotal"];
-    final deliveryFee = receipt!["delivery_fee"];
-    final totalAmount = receipt!["total_amount"];
+    final double subtotal = foodList.fold(
+      0,
+      (sum, item) => sum + item.price * item.quantity,
+    );
+    final double total = subtotal + deliveryFee;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFFFF7F2),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
+        title: const Text(
+          "MOJI FOOD",
+          style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold),
         ),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        elevation: 1,
+        leading: const BackButton(color: Colors.black),
       ),
-
       body: Column(
         children: [
-          // Moji Logo
-          Column(
-            children: [
-              const SizedBox(height: 10),
-              Image.asset(
-                "assets/images/LOGO.png",
-                height: 80,
-              ),
-              const SizedBox(height: 5),
-              const Text(
-                "MOJI FOOD",
-                style: TextStyle(
-                  color: Colors.orange,
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                "Delivered on ${formatDate(receipt!["delivered_at"])}",
-                style: const TextStyle(color: Colors.grey, fontSize: 14),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-          const Divider(),
-
-          // Location
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.location_on, size: 22),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "Delivered to",
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                    Text(
-                      receipt!["delivered_to"],
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                  ],
-                )
-              ],
-            ),
-          ),
-
-          const Divider(),
-
-          // ITEMS LIST
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              children: [
-                for (var item in items)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  _card(
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(item["name"]),
-                        Text("\$${item["price"]}"),
+                        const Icon(Icons.location_on, color: Colors.orange),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(address,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 4),
+                              Text("$name · $phone",
+                                  style:
+                                      const TextStyle(color: Colors.grey)),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
-
-                const SizedBox(height: 10),
-                const Divider(),
-
-                // Subtotal
-                _priceRow("Subtotal", subtotal),
-                _priceRow("Delivery fees", deliveryFee),
-
-                const SizedBox(height: 6),
-
-                // Total
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Text(
-                      "Total (incl. VAT)",
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  const SizedBox(height: 16),
+                  _card(
+                    child: Column(
+                      children: foodList
+                          .map(
+                            (item) => Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                      "${item.name} x${item.quantity}"),
+                                  Text(
+                                    "\$${(item.price * item.quantity).toStringAsFixed(2)}",
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                          .toList(),
                     ),
-                    // Styled amount
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text(
-                      "\$${totalAmount.toStringAsFixed(2)}",
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                      ),
-                    )
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 16),
+                  _card(
+                    child: Column(
+                      children: [
+                        _summaryRow(
+                            "Subtotal", subtotal.toStringAsFixed(2)),
+                        const SizedBox(height: 8),
+                        _summaryRow("Delivery fee",
+                            deliveryFee.toStringAsFixed(2)),
+                        const Divider(height: 32),
+                        _summaryRow("Total", total.toStringAsFixed(2),
+                            bold: true, big: true),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
 
-          const Divider(),
-
-          // PAYMENT BUTTON
-          Padding(
-            padding: const EdgeInsets.all(20),
+          // ================= PAYMENT BUTTON =================
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
             child: SizedBox(
               width: double.infinity,
-              height: 55,
+              height: 52,
               child: ElevatedButton(
-                onPressed: () {},
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.orange,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
+                      borderRadius: BorderRadius.circular(26)),
                 ),
+                onPressed: () async {
+                  final bookingId = await _createBooking();
+
+                  if (bookingId == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text("Failed to create booking")),
+                    );
+                    return;
+                  }
+
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => QrPaymentScreen(
+                        bookingId: bookingId,
+                        amount: total,
+                        method: "ABA",
+                        userName: name,
+                      ),
+                    ),
+                  );
+                },
                 child: const Text(
                   "Payment",
-                  style: TextStyle(color: Colors.white, fontSize: 18),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -219,33 +211,35 @@ class _ReceiptPageState extends State<ReceiptPage> {
     );
   }
 
-  Widget _priceRow(String label, dynamic amount) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label),
-          Text("\$${amount.toString()}"),
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 6),
         ],
       ),
+      child: child,
     );
   }
 
-  // Format datetime to “19 Aug 16:32”
-  String formatDate(String iso) {
-    final dateTime = DateTime.parse(iso);
-    return "${dateTime.day} "
-        "${_monthName(dateTime.month)} "
-        "${dateTime.year}  "
-        "${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}";
-  }
-
-  String _monthName(int m) {
-    const months = [
-      "Jan","Feb","Mar","Apr","May","Jun",
-      "Jul","Aug","Sep","Oct","Nov","Dec"
-    ];
-    return months[m - 1];
+  Widget _summaryRow(String label, String value,
+      {bool bold = false, bool big = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label,
+            style: TextStyle(
+                fontSize: big ? 18 : 14,
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+        Text("\$$value",
+            style: TextStyle(
+                fontSize: big ? 18 : 14,
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+      ],
+    );
   }
 }

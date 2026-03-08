@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 import 'cart_model.dart';
-
 import 'user_info_screen.dart';
-
+import 'api_config.dart';
+import 'table_model.dart';
 
 class TableBookingScreen extends StatefulWidget {
   final int guests;
@@ -26,259 +27,254 @@ class TableBookingScreen extends StatefulWidget {
 }
 
 class _TableBookingScreenState extends State<TableBookingScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   int selectedSeatFilter = 2;
-  List<int> selectedTables = [];
+  List<SelectedTable> selectedTables = [];
   bool isLoading = true;
 
   final List<int> seatOptions = [2, 3, 4, 5, 6];
   List<dynamic> tables = [];
 
-  late AnimationController _animController;
+  late AnimationController _fadeController;
+  late AnimationController _pulseController;
+  late Animation<double> _pulseAnimation;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
+    context.read<CartService>().loadCartFromApi();
+    _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 600),
     );
+
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat(reverse: true);
+
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.05).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+
     fetchTables();
+      // ✅ ADD THIS
+  _fadeController.forward();
   }
 
   @override
   void dispose() {
-    _animController.dispose();
+    _fadeController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
   Future<void> fetchTables() async {
-    final url = Uri.parse("http://127.0.0.1:8000/api/tables/");
-    try {
-      final response = await http.get(url);
-      if (response.statusCode == 200) {
-        setState(() {
-          tables = jsonDecode(response.body);
-          isLoading = false;
-        });
-      } else {
-        setState(() => isLoading = false);
-      }
-    } catch (e) {
+  final url = Uri.parse("${ApiConfig.baseUrl}/tables/");
+
+  try {
+    final response = await http.get(url);
+
+    if (response.statusCode == 200) {
+      setState(() {
+        tables = jsonDecode(response.body);
+        isLoading = false;
+      });
+    } else {
       setState(() => isLoading = false);
     }
+  } catch (e) {
+    setState(() => isLoading = false);
   }
+}
+
 
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8F9FA),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFF6B35), Color(0xFFFF8C42)],
+        body: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xFFFFF5F0),
+                const Color(0xFFFFE8DD),
+              ],
+            ),
+          ),
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.9),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFFF7043).withOpacity(0.3),
+                        blurRadius: 20,
+                        spreadRadius: 5,
+                      ),
+                    ],
                   ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFFF6B35).withOpacity(0.3),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
+                  child: const CircularProgressIndicator(
+                    color: Color(0xFFFF7043),
+                    strokeWidth: 3,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.table_restaurant_rounded,
-                  color: Colors.white,
-                  size: 40,
+                const SizedBox(height: 24),
+                const Text(
+                  "Loading Tables...",
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF2D2D2D),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Loading Tables...',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF6B7280),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
     }
 
-    List filteredTables =
-        tables.where((t) => t["seats"] == selectedSeatFilter).toList();
+    List<Map<String, dynamic>> filteredTables =
+    tables
+        .where((t) => t["seats"] == selectedSeatFilter)
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
 
+    // ✅ ALWAYS SHOW 8 CARDS
     while (filteredTables.length < 8) {
-      filteredTables.add({"placeholder": true});
-    }
-
+      filteredTables.add({
+        "id": null,
+        "number": null,
+        "seats": selectedSeatFilter,
+        "placeholder": true,
+      });
+    } 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      body: CustomScrollView(
-        slivers: [
-          // Modern Gradient App Bar
-          SliverAppBar(
-            expandedHeight: 200,
-            floating: false,
-            pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFFFF6B35),
-                    Color(0xFFFF8C42),
-                    Color(0xFFFFAA64),
-                  ],
-                ),
-              ),
-              child: FlexibleSpaceBar(
-                centerTitle: true,
-                title: const Text(
-                  'Select Your Tables',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    color: Colors.white,
-                  ),
-                ),
-                background: Stack(
-                  children: [
-                    Positioned(
-                      top: 30,
-                      right: -40,
-                      child: Container(
-                        width: 120,
-                        height: 120,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: -20,
-                      left: -30,
-                      child: Container(
-                        width: 100,
-                        height: 100,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                    Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const SizedBox(height: 40),
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Icon(
-                              Icons.restaurant_menu_rounded,
-                              color: Colors.white,
-                              size: 36,
-                            ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFFFFF5F0),
+              const Color(0xFFFFE8DD),
+              const Color(0xFFFFF0E8),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: FadeTransition(
+            opacity: _fadeController,
+            child: Column(
+              children: [
+                _buildHeader(context),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 16),
+                        _buildBookingInfoCard(),
+                        const SizedBox(height: 24),
+                        _buildSeatFilterSection(),
+                        const SizedBox(height: 24),
+                        if (selectedTables.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: _buildSelectionSummary(),
                           ),
-                        ],
-                      ),
+                        const SizedBox(height: 24),
+                        _buildTableGrid(filteredTables),
+                        const SizedBox(height: 100),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                const SizedBox(height: 20),
-                
-                // Booking Info Card
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: _buildBookingInfoCard(),
-                ),
-                
-                const SizedBox(height: 24),
-
-                // Seat Filter Section
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Table Capacity',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1F2937),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildSeatFilterBar(),
-                    ],
                   ),
                 ),
-                
-                const SizedBox(height: 24),
-
-                // Selection Summary Badge
-                if (selectedTables.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _buildSelectionBadge(),
-                  ),
-                
-                const SizedBox(height: 12),
               ],
             ),
           ),
+        ),
+      ),
+      floatingActionButton: selectedTables.isNotEmpty
+          ? _buildFloatingConfirmButton()
+          : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+    );
+  }
 
-          // Table Grid
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 20,
-                crossAxisSpacing: 20,
-                childAspectRatio: 0.85,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => _buildTableCard(index, filteredTables),
-                childCount: 8,
-              ),
+  Widget _buildHeader(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.9),
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+              onPressed: () => Navigator.pop(context),
+              color: const Color(0xFF2D2D2D),
             ),
           ),
-
-          SliverToBoxAdapter(
+          const SizedBox(width: 16),
+          Expanded(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 20),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: _buildConfirmButton(),
+                const Text(
+                  "Select Tables",
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2D2D2D),
+                    letterSpacing: -0.5,
+                  ),
                 ),
-                const SizedBox(height: 30),
+                Text(
+                  "Choose the perfect spot",
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey[600],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.9),
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.table_restaurant,
+              color: Color(0xFFFF7043),
+              size: 24,
             ),
           ),
         ],
@@ -287,409 +283,306 @@ class _TableBookingScreenState extends State<TableBookingScreen>
   }
 
   Widget _buildBookingInfoCard() {
+    DateTime parsedDate = DateTime.parse(widget.date);
+    String formattedDate = DateFormat('EEE, MMM d').format(parsedDate);
+    String timeFormatted = widget.time.substring(0, 5);
+
     return Container(
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF6366F1),
-            Color(0xFF8B5CF6),
+            Color(0xFFFF7043),
+            Color(0xFFFF8A65),
           ],
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF6366F1).withOpacity(0.3),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
+            color: const Color(0xFFFF7043).withOpacity(0.4),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: Row(
+      child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(
-              Icons.event_available_rounded,
-              color: Colors.white,
-              size: 28,
-            ),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.confirmation_number,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 16),
+              const Text(
+                "Booking Details",
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${widget.guests} Guests',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _buildInfoItem(
+                  Icons.people,
+                  "Guests",
+                  "${widget.guests}",
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${widget.date} • ${widget.time}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.white.withOpacity(0.9),
-                  ),
+              ),
+              Container(
+                width: 1,
+                height: 40,
+                color: Colors.white.withOpacity(0.3),
+              ),
+              Expanded(
+                child: _buildInfoItem(
+                  Icons.calendar_today,
+                  "Date",
+                  formattedDate,
                 ),
-              ],
-            ),
+              ),
+              Container(
+                width: 1,
+                height: 40,
+                color: Colors.white.withOpacity(0.3),
+              ),
+              Expanded(
+                child: _buildInfoItem(
+                  Icons.access_time,
+                  "Time",
+                  timeFormatted,
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSeatFilterBar() {
-    return SizedBox(
-      height: 55,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        itemCount: seatOptions.length,
-        itemBuilder: (_, index) {
-          final seat = seatOptions[index];
-          bool selected = seat == selectedSeatFilter;
+  Widget _buildInfoItem(IconData icon, String label, String value) {
+    return Column(
+      children: [
+        Icon(icon, color: Colors.white.withOpacity(0.9), size: 20),
+        const SizedBox(height: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: Colors.white.withOpacity(0.8),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 14,
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
 
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                selectedSeatFilter = seat;
-                selectedTables.clear();
-              });
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              margin: const EdgeInsets.only(right: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              decoration: BoxDecoration(
-                gradient: selected
-                    ? const LinearGradient(
-                        colors: [Color(0xFFFF6B35), Color(0xFFFF8C42)],
-                      )
-                    : null,
-                color: selected ? null : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: selected ? Colors.transparent : const Color(0xFFE5E7EB),
-                  width: 2,
+  Widget _buildSeatFilterSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF7043).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: const Color(0xFFFF6B35).withOpacity(0.3),
-                          blurRadius: 12,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                child: const Icon(
+                  Icons.event_seat,
+                  color: Color(0xFFFF7043),
+                  size: 20,
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.chair_rounded,
-                    color: selected ? Colors.white : const Color(0xFF6B7280),
-                    size: 20,
+              const SizedBox(width: 12),
+              const Text(
+                "Select Seating Capacity",
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF2D2D2D),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 60,
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: seatOptions.length,
+            itemBuilder: (_, index) {
+              final seat = seatOptions[index];
+              final selected = seat == selectedSeatFilter;
+
+              return GestureDetector(
+                onTap: () {
+                  setState(() {
+                    selectedSeatFilter = seat;
+                    selectedTables.clear();
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeInOut,
+                  margin: const EdgeInsets.only(right: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                  decoration: BoxDecoration(
+                    gradient: selected
+                        ? const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFFFF7043), Color(0xFFFF8A65)],
+                          )
+                        : null,
+                    color: selected ? null : Colors.white.withOpacity(0.7),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: selected
+                          ? Colors.transparent
+                          : Colors.white.withOpacity(0.5),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: selected
+                            ? const Color(0xFFFF7043).withOpacity(0.4)
+                            : Colors.black.withOpacity(0.05),
+                        blurRadius: selected ? 16 : 8,
+                        offset: Offset(0, selected ? 6 : 2),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.chair,
+                        size: 20,
+                        color: selected ? Colors.white : const Color(0xFF2D2D2D),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        "$seat Seats",
+                        style: TextStyle(
+                          color: selected ? Colors.white : const Color(0xFF2D2D2D),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSelectionSummary() {
+    return ScaleTransition(
+      scale: _pulseAnimation,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF10B981), Color(0xFF34D399)],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF10B981).withOpacity(0.3),
+              blurRadius: 16,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.check_circle,
+                color: Colors.white,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    "$seat Seats",
+                    '${selectedTables.length} Table${selectedTables.length > 1 ? 's' : ''} Selected',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Tables: ${selectedTables.map((t) => "#${t.id}").join(", ")}',
                     style: TextStyle(
-                      color: selected ? Colors.white : const Color(0xFF1F2937),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
+                      color: Colors.white.withOpacity(0.9),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
               ),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSelectionBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF10B981), Color(0xFF34D399)],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF10B981).withOpacity(0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.check_circle_rounded,
-              color: Colors.white,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Tables Selected',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Table ${selectedTables.map((i) => i + 1).join(", ")} • $selectedSeatFilter seats each',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '${selectedTables.length}',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF10B981),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTableCard(int index, List filteredTables) {
-    bool isSelected = selectedTables.contains(index);
-
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          if (isSelected) {
-            selectedTables.remove(index);
-          } else {
-            selectedTables.add(index);
-          }
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: isSelected
-              ? const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFFF6B35), Color(0xFFFF8C42)],
-                )
-              : null,
-          color: isSelected ? null : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? Colors.transparent : const Color(0xFFE5E7EB),
-            width: 2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: isSelected
-                  ? const Color(0xFFFF6B35).withOpacity(0.3)
-                  : Colors.black.withOpacity(0.05),
-              blurRadius: isSelected ? 15 : 10,
-              offset: Offset(0, isSelected ? 8 : 4),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Table number badge
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: isSelected
-                    ? Colors.white.withOpacity(0.2)
-                    : const Color(0xFFF3F4F6),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                'Table ${index + 1}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isSelected ? Colors.white : const Color(0xFF6B7280),
-                ),
-              ),
-            ),
-            
-            const SizedBox(height: 16),
-
-            // Table visualization
-            SizedBox(
-              width: 90,
-              height: 90,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Corner chairs
-                  Positioned(
-                    top: 0,
-                    left: 8,
-                    child: _chairWidget(isSelected),
-                  ),
-                  Positioned(
-                    top: 0,
-                    right: 8,
-                    child: _chairWidget(isSelected),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    left: 8,
-                    child: _chairWidget(isSelected),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 8,
-                    child: _chairWidget(isSelected),
-                  ),
-
-                  // Center table
-                  Container(
-                    width: 65,
-                    height: 65,
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? Colors.white
-                          : const Color(0xFFF9FAFB),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isSelected
-                            ? Colors.white
-                            : const Color(0xFFE5E7EB),
-                        width: 3,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.chair_rounded,
-                          color: isSelected
-                              ? const Color(0xFFFF6B35)
-                              : const Color(0xFF9CA3AF),
-                          size: 24,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$selectedSeatFilter',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: isSelected
-                                ? const Color(0xFFFF6B35)
-                                : const Color(0xFF1F2937),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Check icon when selected
-                  if (isSelected)
-                    Positioned(
-                      top: -5,
-                      right: -5,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check_circle,
-                          color: Color(0xFF10B981),
-                          size: 24,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // Status
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? Colors.white.withOpacity(0.2)
-                    : const Color(0xFF10B981).withOpacity(0.1),
+                color: Colors.white.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.check_circle_outline,
-                    size: 14,
-                    color: isSelected
-                        ? Colors.white
-                        : const Color(0xFF10B981),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    isSelected ? 'Selected' : 'Available',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isSelected
-                          ? Colors.white
-                          : const Color(0xFF10B981),
-                    ),
-                  ),
-                ],
+              child: Text(
+                '$selectedSeatFilter seats',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -698,95 +591,272 @@ class _TableBookingScreenState extends State<TableBookingScreen>
     );
   }
 
-  Widget _chairWidget(bool isSelected) {
-    return Container(
-      width: 18,
-      height: 18,
-      decoration: BoxDecoration(
-        color: isSelected
-            ? Colors.white.withOpacity(0.3)
-            : const Color(0xFFE5E7EB),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: isSelected ? Colors.white : const Color(0xFFD1D5DB),
-          width: 2,
+  Widget _buildTableGrid(List filteredTables) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
+          childAspectRatio: 1.1,
         ),
+        itemCount: filteredTables.length, // ✅ CORRECT
+
+        itemBuilder: (context, index) {
+          final table = filteredTables[index];
+          return _buildTableCard(table);
+        },
+
       ),
     );
   }
 
-  Widget _buildConfirmButton() {
-    bool isEnabled = selectedTables.isNotEmpty;
+Widget _buildTableCard(Map<String, dynamic> table) {
+  final bool isPlaceholder = table["placeholder"] == true;
+
+  if (isPlaceholder) {
     return Container(
-      width: double.infinity,
-      height: 56,
       decoration: BoxDecoration(
-        gradient: isEnabled
+        color: Colors.white.withOpacity(0.3),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.grey.withOpacity(0.3)),
+      ),
+      child: const Center(
+        child: Icon(Icons.block, color: Colors.grey),
+      ),
+    );
+  }
+  final int tableId = table["id"];
+  final int seats = table["seats"];
+  final bool isSelected =
+      selectedTables.any((t) => t.id == tableId);
+
+  return GestureDetector(
+    onTap: () {
+      setState(() {
+        if (isSelected) {
+          selectedTables.removeWhere((t) => t.id == tableId);
+        } else {
+          selectedTables.add(
+            SelectedTable(
+              id: tableId,
+              seats: seats, // ✅ FIXED
+            ),
+          );
+        }
+      });
+    },
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+      decoration: BoxDecoration(
+        gradient: isSelected
             ? const LinearGradient(
-                colors: [Color(0xFFFF6B35), Color(0xFFFF8C42)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFF7043), Color(0xFFFF8A65)],
               )
             : null,
-        color: isEnabled ? null : Colors.grey[300],
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: isEnabled
-            ? [
-                BoxShadow(
-                  color: const Color(0xFFFF6B35).withOpacity(0.4),
-                  blurRadius: 15,
-                  offset: const Offset(0, 8),
-                ),
-              ]
-            : null,
-      ),
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
+        color: isSelected ? null : Colors.white.withOpacity(0.7),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isSelected
+              ? Colors.transparent
+              : Colors.white.withOpacity(0.5),
+          width: 2,
         ),
-        onPressed: !isEnabled
-        ? null
-        : () {
-            final cart = Provider.of<CartService>(context, listen: false);
-
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => UserInfoScreen(
-                  guests: widget.guests,
-                  date: widget.date,
-                  time: widget.time,
-                  selectedTables: selectedTables.map((i) => i + 1).toList(),
-                  foodList: cart.items, // ✅ REAL FOOD ITEMS
+        boxShadow: [
+          BoxShadow(
+            color: isSelected
+                ? const Color(0xFFFF7043).withOpacity(0.4)
+                : Colors.black.withOpacity(0.05),
+            blurRadius: isSelected ? 20 : 10,
+            offset: Offset(0, isSelected ? 8 : 4),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.white.withOpacity(0.2)
+                        : const Color(0xFFFF7043).withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.table_restaurant,
+                    size: 40,
+                    color:
+                        isSelected ? Colors.white : const Color(0xFFFF7043),
+                  ),
                 ),
-              ),
-            );
-
-
-          },
-
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              isEnabled
-                  ? "Confirm ${selectedTables.length} Table${selectedTables.length > 1 ? 's' : ''}"
-                  : "Select Tables to Continue",
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: isEnabled ? Colors.white : Colors.grey[600],
+                const SizedBox(height: 12),
+                Text(
+                  'Table $tableId',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color:
+                        isSelected ? Colors.white : const Color(0xFF2D2D2D),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.white.withOpacity(0.2)
+                        : Colors.grey.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.chair,
+                        size: 14,
+                        color:
+                            isSelected ? Colors.white : Colors.grey[700],
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$seats seats', // ✅ FIXED
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isSelected
+                              ? Colors.white
+                              : Colors.grey[700],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isSelected)
+            Positioned(
+              top: 12,
+              right: 12,
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.check,
+                  color: Color(0xFFFF7043),
+                  size: 16,
+                ),
               ),
             ),
-            if (isEnabled) ...[
-              const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_rounded, color: Colors.white),
-            ],
-          ],
+        ],
+      ),
+    ),
+  );
+}
+
+Widget _buildFloatingConfirmButton() {
+  final cart = Provider.of<CartService>(context, listen: false);
+
+  // ================= PRICES =================
+  const double tablePrice = 0;
+
+  // ================= TOTAL CALCULATION =================
+  final double foodTotal = cart.items.fold(
+    0.0,
+    (sum, item) => sum + (item.price * item.quantity),
+  );
+
+  final double tableTotal = selectedTables.length * tablePrice;
+  final double totalAmount = foodTotal + tableTotal;
+
+  debugPrint("FOOD TOTAL = $foodTotal");
+  debugPrint("TABLE TOTAL = $tableTotal");
+  debugPrint("TOTAL PAYMENT AMOUNT = $totalAmount");
+
+  return Container(
+    margin: const EdgeInsets.symmetric(horizontal: 24),
+    width: double.infinity,
+    height: 64,
+    child: ElevatedButton(
+      onPressed: () {
+        if (totalAmount <= 0) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Invalid payment amount")),
+          );
+          return;
+        }
+
+        if (selectedTables.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Please select at least one table")),
+          );
+          return;
+        }
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => UserInfoScreen(
+              guests: widget.guests,
+              date: widget.date,
+              time: widget.time,
+              selectedTables: selectedTables,
+              foodList: List<CartItem>.from(cart.items), // ✅ FIX
+              totalAmount: totalAmount,
+            ),
+          ),
+        );
+      },
+      style: ElevatedButton.styleFrom(
+        backgroundColor: const Color(0xFF2D2D2D),
+        foregroundColor: Colors.white,
+        elevation: 12,
+        shadowColor: Colors.black.withOpacity(0.3),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
-    );
-  }
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.check_circle, size: 24),
+          const SizedBox(width: 12),
+          Text(
+            "Confirm ${selectedTables.length} Table${selectedTables.length > 1 ? 's' : ''}",
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(Icons.arrow_forward, size: 20),
+        ],
+      ),
+    ),
+  );
+}
+
+
+
 }

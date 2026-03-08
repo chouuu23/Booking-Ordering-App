@@ -1,25 +1,53 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
+import 'dart:async';
 
 import 'Register.dart';
-import 'welcome_screen.dart';
-import 'user_session.dart';     // <-- ADD THIS
+import 'home_screen.dart';
+import 'auth_provider.dart';
+import 'favorite_provider.dart';
+import 'user_session.dart';
+import 'api_config.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final String? initialUsername;
+  final String? initialPassword;
+
+  const LoginPage({
+    super.key,
+    this.initialUsername,
+    this.initialPassword,
+  });
 
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
+
 class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
 
   bool _passwordVisible = false;
+  bool _isLoading = false;
 
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Autofill from RegisterPage
+    if (widget.initialUsername != null) {
+      _emailCtrl.text = widget.initialUsername!;
+    }
+
+    if (widget.initialPassword != null) {
+      _passwordCtrl.text = widget.initialPassword!;
+    }
+  }
 
   @override
   void dispose() {
@@ -28,61 +56,99 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  // ----------------- LOGIN API -----------------
+
   Future<void> _loginUser() async {
-    final url = Uri.parse("http://127.0.0.1:8000/api/login/");
+  if (_isLoading) return;
 
-    final body = jsonEncode({
-      "email": _emailCtrl.text.trim(),
-      "password": _passwordCtrl.text.trim(),
-    });
+  setState(() => _isLoading = true);
 
-    final response = await http.post(
+  final url = Uri.parse("https://lychou19.pythonanywhere.com/api/login/");
+
+  try {
+    final response = await http
+    .post(
       url,
-      headers: {"Content-Type": "application/json"},
-      body: body,
-    );
+      headers: const {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode({
+        "username": _emailCtrl.text.trim(),
+        "password": _passwordCtrl.text.trim(),
+      }),
+    )
+    .timeout(const Duration(seconds: 60));
 
-    print("STATUS CODE: ${response.statusCode}");
-    print("BODY: ${response.body}");
+
+    if (!mounted) return;
+
+    Map<String, dynamic> data = {};
+    try {
+      data = jsonDecode(response.body);
+    } catch (_) {}
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
+      UserSession.saveLogin(
+      accessToken: data["access"],
+      refreshToken: data["refresh"],
+    );
 
-      String userName = data["data"]["name"];
-      String userEmail = data["data"]["email"];
 
-      // ------------------------------
-      // SAVE USER SESSION HERE
-      // ------------------------------
-      UserSession.saveUser(userName, userEmail);
+      context.read<FavoriteProvider>().favorites.clear();
+      await context.read<FavoriteProvider>().loadFavorites();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Welcome $userName")),
+      await context.read<AuthProvider>().setUser(
+        name: data["username"],
+        email: data["email"],
       );
 
-      // GO TO HOME SCREEN
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Welcome ${data["username"]}")),
+      );
+
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
       );
     } else {
-      final err = jsonDecode(response.body);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: ${err['errors']}")),
+        SnackBar(
+          content: Text(
+            data["detail"] ??
+                data["error"] ??
+                "Invalid username or password",
+          ),
+        ),
       );
     }
+  } on TimeoutException {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Connection timeout")),
+    );
+  } catch (e) {
+  debugPrint("LOGIN ERROR: $e");
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(e.toString())),
+  );
+
+
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
   }
+}
+
 
   void _submit() {
     if (_formKey.currentState!.validate()) {
-      _loginUser();   // CALL API
+      _loginUser();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final topHeight = MediaQuery.of(context).size.height * 0.36;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return Scaffold(
       body: SafeArea(
@@ -91,91 +157,96 @@ class _LoginPageState extends State<LoginPage> {
             Column(
               children: [
                 Container(
-                  height: topHeight,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFFD9B3),
-                    borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(26),
-                      bottomRight: Radius.circular(26),
-                    ),
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'MOJI FOOD',
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFCC6A2F),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Container(
-                          width: 110,
-                          height: 110,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                            border: Border.all(color: Colors.blue, width: 3),
-                          ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/images/Logo.jpg',
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: const BorderRadius.only(
+                    bottomLeft: Radius.circular(26),
+                    bottomRight: Radius.circular(26),
                   ),
                 ),
-                Expanded(child: Container()),
+                child: Column(
+                  children: [
+                    
+
+                    const SizedBox(height: 16),
+                    Container(
+                      width: 110,
+                      height: 110,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colors.surface,
+                        border: Border.all(color: colors.primary, width: 3),
+                      ),
+                      child: ClipOval(
+                        child: Image.asset(
+                          "assets/images/Logo.jpg",
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      "MOJI FOOD",
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: const Color.fromARGB(255, 255, 253, 253), // brand orange
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+                const Expanded(child: SizedBox()),
               ],
             ),
 
             Align(
               alignment: Alignment.topCenter,
               child: Padding(
-                padding: EdgeInsets.only(top: topHeight - 40, left: 18, right: 18),
+                padding: EdgeInsets.only(
+                  top: topHeight - 40,
+                  left: 18,
+                  right: 18,
+                ),
                 child: Material(
                   elevation: 6,
                   borderRadius: BorderRadius.circular(18),
+                  color: colors.surface,
                   child: Container(
                     padding: const EdgeInsets.all(20),
+                    width: double.infinity,
                     decoration: BoxDecoration(
+                      color: colors.surface,
                       borderRadius: BorderRadius.circular(18),
-                      color: Colors.white,
                     ),
-
                     child: Form(
                       key: _formKey,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
+                          Text(
                             "Login",
-                            style: TextStyle(
-                              fontSize: 22,
+                            style: theme.textTheme.headlineSmall?.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: Colors.red,
+                              color: colors.primary,
                             ),
                           ),
-
                           const SizedBox(height: 14),
 
-                          // EMAIL FIELD
                           TextFormField(
                             controller: _emailCtrl,
-                            decoration: const InputDecoration(hintText: "Email"),
-                            validator: (v) =>
-                                v!.contains("@") ? null : "Enter a valid email",
+                            decoration: const InputDecoration(
+                              hintText: "Username",
+                            ),
+                            validator: (v) => v != null && v.isNotEmpty
+                                ? null
+                                : "Enter username",
                           ),
 
                           const SizedBox(height: 12),
 
-                          // PASSWORD FIELD
                           TextFormField(
                             controller: _passwordCtrl,
                             obscureText: !_passwordVisible,
@@ -187,35 +258,40 @@ class _LoginPageState extends State<LoginPage> {
                                       ? Icons.visibility
                                       : Icons.visibility_off,
                                 ),
-                                onPressed: () =>
-                                    setState(() => _passwordVisible = !_passwordVisible),
+                                onPressed: () => setState(
+                                  () => _passwordVisible = !_passwordVisible,
+                                ),
                               ),
                             ),
-                            validator: (v) =>
-                                v!.length < 6 ? "Password too short" : null,
+                            validator: (v) => v != null && v.length >= 6
+                                ? null
+                                : "Password too short",
                           ),
 
                           const SizedBox(height: 20),
 
-                          // LOGIN BUTTON
                           SizedBox(
                             width: double.infinity,
                             height: 52,
                             child: ElevatedButton(
-                              onPressed: _submit,
+                              onPressed: _isLoading ? null : _submit,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.orange,
+                                backgroundColor: colors.primary,
+                                foregroundColor: colors.onPrimary,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              child: const Text("Login"),
+                              child: _isLoading
+                                  ? CircularProgressIndicator(
+                                      color: colors.onPrimary,
+                                    )
+                                  : const Text("Login"),
                             ),
                           ),
 
                           const SizedBox(height: 10),
 
-                          // GO TO REGISTER
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -226,13 +302,14 @@ class _LoginPageState extends State<LoginPage> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                        builder: (_) => const RegisterPage()),
+                                      builder: (_) => const RegisterPage(),
+                                    ),
                                   );
                                 },
-                                child: const Text(
+                                child: Text(
                                   "Register",
                                   style: TextStyle(
-                                    color: Colors.red,
+                                    color: colors.primary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),

@@ -10,9 +10,13 @@ class BannerModel {
   });
 
   factory BannerModel.fromJson(Map<String, dynamic> json) {
+    final rawImage = json['image'] ?? '';
+
     return BannerModel(
       id: json['id'],
-      image: json['image'],
+      image: rawImage.startsWith('http')
+          ? rawImage
+          : 'https://lychou19.pythonanywhere.com/static/banners/$rawImage',
     );
   }
 }

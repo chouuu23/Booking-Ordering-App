@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'api_config.dart';
 
 class UserItem {
   final int userId;
@@ -25,7 +26,7 @@ class UserItem {
 }
 
 Future<List<UserItem>> fetchUsers() async {
-final url = Uri.parse("http://127.0.0.1:8000/api/Users/");
+final url = Uri.parse("${ApiConfig.baseUrl}/api/Users/");
   final res = await http.get(url);
 
   if (res.statusCode == 200) {

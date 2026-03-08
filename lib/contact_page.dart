@@ -10,40 +10,44 @@ class ContactPage extends StatelessWidget {
   Future<void> _callPhone() async {
     final uri = Uri.parse("https://t.me/Chou_moji");
     if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
   Future<void> _sendEmail() async {
     final uri = Uri.parse("https://mail.google.com/mail/u/0/#inbox");
     if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
 
-
-
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7F6),
+      backgroundColor: theme.colorScheme.background,
+
       appBar: AppBar(
         title: const Text(
           "Contact Us",
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
-        backgroundColor: Colors.white,
+        backgroundColor: theme.colorScheme.surface,
+        foregroundColor: theme.colorScheme.onSurface,
         elevation: 0,
       ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            _headerSection(),
+            _headerSection(theme),
             const SizedBox(height: 24),
 
             _contactCard(
+              theme: theme,
               icon: Icons.phone,
               title: "Phone",
               value: "+855 969776052",
@@ -52,6 +56,7 @@ class ContactPage extends StatelessWidget {
             ),
 
             _contactCard(
+              theme: theme,
               icon: Icons.email,
               title: "Email",
               value: "support@mojifood.com",
@@ -59,9 +64,8 @@ class ContactPage extends StatelessWidget {
               onTap: _sendEmail,
             ),
 
-
             const SizedBox(height: 30),
-            _supportSection(),
+            _supportSection(theme),
           ],
         ),
       ),
@@ -71,41 +75,41 @@ class ContactPage extends StatelessWidget {
   // =============================
   // HEADER
   // =============================
-  Widget _headerSection() {
+  Widget _headerSection(ThemeData theme) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFE8E0),
+        color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         children: [
           CircleAvatar(
             radius: 35,
-            backgroundColor: Colors.white,
+            backgroundColor: theme.colorScheme.surface,
             child: Icon(
               Icons.support_agent,
               size: 40,
-              color: Colors.orange,
+              color: theme.colorScheme.primary,
             ),
           ),
           const SizedBox(width: 16),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   "MOJI FOOD Support",
-                  style: TextStyle(
-                    fontSize: 20,
+                  style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFFFF6B35),
+                    color: theme.colorScheme.primary,
                   ),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
                   "We’re here to help you anytime",
-                  style: TextStyle(color: Colors.black54),
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: theme.hintColor),
                 ),
               ],
             ),
@@ -116,9 +120,10 @@ class ContactPage extends StatelessWidget {
   }
 
   // =============================
-  // CONTACT CARD (CLICKABLE)
+  // CONTACT CARD
   // =============================
   Widget _contactCard({
+    required ThemeData theme,
     required IconData icon,
     required String title,
     required String value,
@@ -132,13 +137,13 @@ class ContactPage extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: Colors.black12,
+              color: theme.shadowColor.withOpacity(0.1),
               blurRadius: 6,
-              offset: Offset(0, 3),
+              offset: const Offset(0, 3),
             )
           ],
         ),
@@ -156,24 +161,23 @@ class ContactPage extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     value,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: Colors.black54,
-                    ),
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: theme.hintColor),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_ios,
-                size: 16, color: Colors.black38),
+            Icon(
+              Icons.arrow_forward_ios,
+              size: 16,
+              color: theme.hintColor,
+            ),
           ],
         ),
       ),
@@ -183,33 +187,32 @@ class ContactPage extends StatelessWidget {
   // =============================
   // SUPPORT MESSAGE
   // =============================
-  Widget _supportSection() {
+  Widget _supportSection(ThemeData theme) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Colors.black12,
+            color: theme.shadowColor.withOpacity(0.1),
             blurRadius: 5,
           )
         ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             "Need Help?",
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
-          SizedBox(height: 8),
+          const SizedBox(height: 8),
           Text(
             "If you have any questions, issues, or feedback, feel free to contact us through the information above.",
-            style: TextStyle(color: Colors.black54),
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.hintColor),
           ),
         ],
       ),

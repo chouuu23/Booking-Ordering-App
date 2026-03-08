@@ -1,11 +1,19 @@
 import 'dart:typed_data';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import 'package:http/http.dart' as http;
 
+import 'auth_provider.dart';
+import 'user_session.dart';
+
+import 'payment_history_list_page.dart';
+import 'reservation_list_page.dart';
+import 'home_screen.dart';
 import 'Food.dart';
 import 'Search.dart';
-import 'home_screen.dart';
-import 'user_session.dart';
+import 'setting_page.dart';
 import 'Register.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -16,190 +24,231 @@ class UserProfileScreen extends StatefulWidget {
 }
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
-  // CHANGE PROFILE IMAGE
+  Uint8List? localAvatar;
+  bool uploading = false;
+
+  // ================= UPLOAD AVATAR =================
   Future<void> _changeProfilePicture() async {
     final picker = ImagePicker();
-    final XFile? pickedImg =
-        await picker.pickImage(source: ImageSource.gallery);
+    final XFile? picked =
+        await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
 
-    if (pickedImg == null) return;
+    if (picked == null) return;
 
-    Uint8List bytes = await pickedImg.readAsBytes();
+    final bytes = await picked.readAsBytes();
+    final auth = context.read<AuthProvider>();
+
+    if (UserSession.token == null) return;
 
     setState(() {
-      UserSession.profileImageBytes = bytes;
+      uploading = true;
+      localAvatar = bytes; // instant preview
     });
-  }
 
-  // LOGOUT ALERT
-  Future<void> _logoutUser() async {
-    bool confirm = await showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text("Log Out"),
-          content: const Text("Are you sure you want to log out?"),
-          actions: [
-            TextButton(
-              child: const Text("Cancel"),
-              onPressed: () => Navigator.pop(context, false),
-            ),
-            TextButton(
-              child: const Text("Log Out"),
-              onPressed: () => Navigator.pop(context, true),
-            ),
-          ],
-        );
-      },
-    );
+    try {
+      final uri = Uri.parse(
+        "https://lychou19.pythonanywhere.com/api/profile/avatar/",
+      );
 
-    if (confirm) {
-      UserSession.logout();
-
-      // Success SnackBar
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Logged out successfully"),
-          duration: Duration(seconds: 2),
+      final request = http.MultipartRequest("POST", uri);
+      request.headers["Authorization"] =
+          "Bearer ${UserSession.token}";
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          "avatar",
+          bytes,
+          filename: "avatar.jpg",
         ),
       );
 
-      // Go to REGISTER screen
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const RegisterPage()),
-      );
+      final response = await request.send();
+
+      if (response.statusCode != 200) {
+        throw Exception("Avatar upload failed");
+      }
+
+      // ✅ REFRESH USER DATA (IMPORTANT)
+      await auth.fetchMe();
+
+      // ✅ CLEAR LOCAL PREVIEW AFTER SERVER CONFIRM
+      setState(() {
+        localAvatar = null;
+      });
+
+    } catch (e) {
+      debugPrint("Avatar upload error: $e");
+    } finally {
+      if (mounted) {
+        setState(() => uploading = false);
+      }
     }
+  }
+
+  Future<void> _logout() async {
+    await context.read<AuthProvider>().logout();
+    if (!mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const RegisterPage()),
+      (_) => false,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final name = UserSession.userName ?? "Guest";
-    final email = UserSession.userEmail ?? "No Email";
+    final auth = context.watch<AuthProvider>();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    // ================= REDIRECT IF LOGGED OUT =================
+    if (!auth.isLoggedIn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const RegisterPage()),
+          (_) => false,
+        );
+      });
+      return const SizedBox.shrink();
+    }
+
+    // ================= AVATAR SOURCE (CACHE-BUSTED) =================
+    ImageProvider? avatarImage;
+
+    if (localAvatar != null) {
+      avatarImage = MemoryImage(localAvatar!);
+    } else if (auth.avatarUrl != null && auth.avatarUrl!.isNotEmpty) {
+      avatarImage = NetworkImage(
+        "${auth.avatarUrl!}?v=${DateTime.now().millisecondsSinceEpoch}",
+      );
+    }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFFA46C),
-      bottomNavigationBar: bottomNav(context),
-
+      backgroundColor: colors.primary,
+      appBar: AppBar(
+        backgroundColor: colors.primary,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      bottomNavigationBar: _bottomNav(context, colors),
       body: SafeArea(
         child: Column(
           children: [
-            // Back Button
-            Padding(
-              padding: const EdgeInsets.only(left: 10, top: 10),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.black),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-            ),
-
             Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    // White rounded header section
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.only(top: 40, bottom: 20),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        borderRadius:
-                            BorderRadius.vertical(top: Radius.circular(40)),
-                      ),
-                      child: Column(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(36)),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 24),
+
+                      // ================= AVATAR =================
+                      Stack(
+                        alignment: Alignment.bottomRight,
                         children: [
-                          // Profile Avatar + Edit Button
-                          Stack(
-                            alignment: Alignment.bottomRight,
-                            children: [
-                              CircleAvatar(
-                                radius: 55,
-                                backgroundColor: Colors.grey[300],
-                                backgroundImage:
-                                    UserSession.profileImageBytes != null
-                                        ? MemoryImage(
-                                            UserSession.profileImageBytes!)
-                                        : null,
-                                child: UserSession.profileImageBytes == null
-                                    ? const Icon(Icons.person,
-                                        size: 60, color: Colors.white)
-                                    : null,
-                              ),
-
-                              GestureDetector(
-                                onTap: _changeProfilePicture,
-                                child: CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: Colors.orange,
-                                  child: const Icon(Icons.edit,
-                                      color: Colors.white, size: 18),
-                                ),
-                              ),
-                            ],
+                          CircleAvatar(
+                            radius: 56,
+                            backgroundColor: colors.surfaceVariant,
+                            backgroundImage: avatarImage,
+                            child: avatarImage == null
+                                ? Icon(Icons.person,
+                                    size: 60,
+                                    color: colors.onSurface)
+                                : null,
                           ),
-
-                          const SizedBox(height: 12),
-
-                          // User Name
-                          Text(
-                            name,
-                            style: const TextStyle(
-                                fontSize: 22, fontWeight: FontWeight.bold),
-                          ),
-
-                          // Email
-                          Text(
-                            email,
-                            style: const TextStyle(
-                                fontSize: 16, color: Colors.black54),
-                          ),
-
-                          const SizedBox(height: 30),
-
-                          // Menu Cards
-                          menuCard(
-                            icon: Icons.credit_card,
-                            title: "Payment Detail",
-                            onTap: () {},
-                          ),
-
-                          menuCard(
-                            icon: Icons.receipt_long,
-                            title: "Order History",
-                            onTap: () {},
-                          ),
-
-                          const SizedBox(height: 30),
-
-                          // Logout Button
-                          Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 25),
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.redAccent,
-                                minimumSize: const Size(double.infinity, 55),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              onPressed: _logoutUser,
-                              icon: const Icon(Icons.logout),
-                              label: const Text(
-                                "Log Out",
-                                style: TextStyle(fontSize: 18),
-                              ),
+                          GestureDetector(
+                            onTap: uploading ? null : _changeProfilePicture,
+                            child: CircleAvatar(
+                              radius: 18,
+                              backgroundColor: colors.primary,
+                              child: uploading
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Icon(Icons.edit,
+                                      size: 18,
+                                      color: colors.onPrimary),
                             ),
                           ),
-
-                          const SizedBox(height: 40),
                         ],
                       ),
-                    ),
-                  ],
+
+                      const SizedBox(height: 14),
+
+                      Text(auth.name ?? "User",
+                          style: theme.textTheme.titleLarge),
+                      Text(auth.email ?? "",
+                          style: theme.textTheme.bodyMedium),
+
+                      const SizedBox(height: 32),
+
+                      _menuCard(
+                        context,
+                        Icons.credit_card,
+                        "Payment History",
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PaymentHistoryPage(),
+                          ),
+                        ),
+                      ),
+
+                      _menuCard(
+                        context,
+                        Icons.receipt_long,
+                        "Order History",
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ReservationListPage(),
+                          ),
+                        ),
+                      ),
+
+                      _menuCard(
+                        context,
+                        Icons.settings,
+                        "Setting",
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SettingPage(),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 40),
+
+                      OutlinedButton.icon(
+                        onPressed: _logout,
+                        icon: const Icon(Icons.logout, size: 18),
+                        label: const Text("Log out"),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.error,
+                          side: BorderSide(color: colors.error),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 32),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -209,98 +258,115 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  // Menu Card Widget
-  Widget menuCard(
-      {required IconData icon,
-      required String title,
-      required VoidCallback onTap}) {
+  // ================= MENU CARD =================
+  Widget _menuCard(
+    BuildContext context,
+    IconData icon,
+    String title,
+    VoidCallback onTap,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
-                      blurRadius: 6,
-                      offset: const Offset(0, 3))
-                ],
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black12,
+                blurRadius: 6,
+                offset: Offset(0, 3),
               ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: Colors.orange.shade100,
-                    child: Icon(icon, color: Colors.orange),
-                  ),
-                  const SizedBox(width: 15),
-                  Expanded(
-                    child: Text(title,
-                        style: const TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.w500)),
-                  ),
-                  const Icon(Icons.arrow_forward_ios,
-                      size: 16, color: Colors.black54),
-                ],
-              ),
-            ),
+            ],
           ),
-          const SizedBox(height: 15),
-        ],
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: colors.surfaceVariant,
+                child: Icon(icon, color: colors.primary),
+              ),
+              const SizedBox(width: 16),
+              Expanded(child: Text(title)),
+              Icon(Icons.arrow_forward_ios,
+                  size: 16, color: colors.onSurface),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  // Bottom Navigation Bar
-  Widget bottomNav(BuildContext context) {
+  // ================= BOTTOM NAV =================
+  Widget _bottomNav(BuildContext context, ColorScheme colors) {
     return Container(
-      height: 70,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFA56C),
-        borderRadius:
-            BorderRadius.only(topLeft: Radius.circular(20), topRight: Radius.circular(20)),
+      height: 72,
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          navButton(context, Icons.home, "Home", false, () {
+          _navItem(Icons.home, "Home", () {
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const HomeScreen()),
             );
-          }),
-          navButton(context, Icons.fastfood, "Food", false, () {
-            Navigator.push(
-                context, MaterialPageRoute(builder: (_) => const FoodPage()));
-          }),
-          navButton(context, Icons.search, "Search", false, () {
-            Navigator.push(
-                context, MaterialPageRoute(builder: (_) => const SearchPage()));
-          }),
-          navButton(context, Icons.person, "Account", true, () {}),
+          }, colors),
+          _navItem(Icons.fastfood, "Food", () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const FoodPage()),
+            );
+          }, colors),
+          _navItem(Icons.search, "Search", () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const SearchPage()),
+            );
+          }, colors),
+          _navItem(Icons.person, "Account", () {}, colors, active: true),
         ],
       ),
     );
   }
 
-  Widget navButton(
-      BuildContext context, IconData icon, String label, bool active, VoidCallback onTap) {
-    return GestureDetector(
+  Widget _navItem(
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+    ColorScheme colors, {
+    bool active = false,
+  }) {
+    return InkWell(
       onTap: onTap,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 28, color: active ? Colors.white : Colors.black54),
-          Text(label,
-              style: TextStyle(
-                  fontSize: 12,
-                  color: active ? Colors.white : Colors.black54)),
+          Icon(
+            icon,
+            color:
+                active ? colors.onPrimary : colors.onPrimary.withOpacity(0.7),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: active
+                  ? colors.onPrimary
+                  : colors.onPrimary.withOpacity(0.7),
+            ),
+          ),
         ],
       ),
     );

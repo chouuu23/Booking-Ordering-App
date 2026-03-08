@@ -1,107 +1,120 @@
 import 'package:flutter/material.dart';
-import 'ProductDetails.dart';
-import 'favorite_service.dart';
+import 'package:provider/provider.dart';
 
-class FavoritePage extends StatefulWidget {
+import 'favorite_provider.dart';
+import 'ProductDetails.dart';
+
+class FavoritePage extends StatelessWidget {
   const FavoritePage({super.key});
 
   @override
-  State<FavoritePage> createState() => _FavoritePageState();
-}
-
-class _FavoritePageState extends State<FavoritePage> {
-  @override
   Widget build(BuildContext context) {
-    final favorites = FavoriteService.favorites;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: colors.background,
+
       appBar: AppBar(
-        backgroundColor: Colors.orange,
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
         elevation: 0,
         title: const Text("Your Favorites"),
       ),
 
-      body: favorites.isEmpty
-          ? _buildEmptyState()
-          : ListView.separated(
+      body: SafeArea(
+        child: Consumer<FavoriteProvider>(
+          builder: (context, provider, _) {
+            // ================= LOADING =================
+            if (provider.isLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            // ================= EMPTY =================
+            if (provider.favorites.isEmpty) {
+              return _empty(context);
+            }
+
+            // ================= LIST =================
+            return ListView.separated(
               padding: const EdgeInsets.all(16),
-              itemCount: favorites.length,
+              itemCount: provider.favorites.length,
               separatorBuilder: (_, __) => const SizedBox(height: 15),
               itemBuilder: (context, index) {
-                final item = favorites[index];
+                final fav = provider.favorites[index];
+                final product = fav.product;
 
                 return GestureDetector(
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ProductDetailPage(item: item),
+                        builder: (_) => ProductDetailPage(item: product),
                       ),
                     );
                   },
                   child: Container(
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: colors.surface,
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black12,
+                          color: colors.shadow.withOpacity(0.15),
                           blurRadius: 8,
                           offset: const Offset(0, 3),
                         ),
                       ],
                     ),
-                    padding: const EdgeInsets.all(14),
-
                     child: Row(
                       children: [
+                        // IMAGE
                         ClipRRect(
                           borderRadius: BorderRadius.circular(12),
                           child: Image.network(
-                            item.image,
+                            product.image,
                             width: 70,
                             height: 70,
                             fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.broken_image, size: 40),
                           ),
                         ),
 
                         const SizedBox(width: 16),
 
+                        // INFO
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                item.name,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                                product.name,
+                                style: theme.textTheme.titleMedium,
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                "\$${item.price}",
-                                style: TextStyle(
-                                  fontSize: 16,
+                                "\$${product.price}",
+                                style: theme.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.orange.shade700,
+                                  color: colors.primary,
                                 ),
                               ),
                             ],
                           ),
                         ),
 
+                        // DELETE
                         IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () {
-                            setState(() {
-                              FavoriteService.toggleFavorite(item);
-                            });
+                          icon: Icon(Icons.delete, color: colors.error),
+                          onPressed: () async {
+                            await provider.toggleFavorite(product);
+
+                            if (!context.mounted) return;
 
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text("${item.name} removed"),
+                                content: Text("${product.name} removed"),
                                 duration: const Duration(seconds: 1),
                               ),
                             );
@@ -112,35 +125,19 @@ class _FavoritePageState extends State<FavoritePage> {
                   ),
                 );
               },
-            ),
+            );
+          },
+        ),
+      ),
     );
   }
 
-  Widget _buildEmptyState() {
+  // ================= EMPTY STATE =================
+  Widget _empty(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.favorite_border,
-              size: 80, color: Colors.orange.withOpacity(0.7)),
-          const SizedBox(height: 15),
-          Text(
-            "No favorites yet!",
-            style: TextStyle(
-              fontSize: 20,
-              color: Colors.grey.shade700,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            "Start adding your favorite foods",
-            style: TextStyle(
-              color: Colors.grey.shade500,
-              fontSize: 14,
-            ),
-          )
-        ],
+      child: Text(
+        "No favorites yet",
+        style: Theme.of(context).textTheme.titleMedium,
       ),
     );
   }

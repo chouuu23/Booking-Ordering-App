@@ -1,41 +1,68 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
+
+import 'api_config.dart';
 import 'receipt_page.dart';
+import 'user_session.dart';
+import 'cart_model.dart';
 
 class LocationPage extends StatefulWidget {
-  const LocationPage({super.key});
+  final List<CartItem> foodList; // ✅ REQUIRED
+  final double totalAmount;      // ✅ REQUIRED
+
+  const LocationPage({
+    super.key,
+    required this.foodList,
+    required this.totalAmount,
+  });
 
   @override
   State<LocationPage> createState() => _LocationPageState();
 }
 
 class _LocationPageState extends State<LocationPage> {
-  
-  // --------------------------- SUCCESS DIALOG ---------------------------
-  void showSuccessDialog() {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text("Success"),
-        content: const Text("Your location has been saved successfully."),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);   // FIXED: Stay on the same page
-            },
-            child: const Text("OK"),
-          ),
-        ],
-      ),
-    );
+  // ================= CONTROLLERS =================
+  final MapController mapController = MapController();
+
+  final TextEditingController searchController = TextEditingController();
+  final TextEditingController addressController = TextEditingController();
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController phoneController = TextEditingController();
+  final TextEditingController detailAddressController =
+      TextEditingController();
+
+  // ================= LOCATION =================
+  LatLng selectedLocation = const LatLng(11.5564, 104.9282);
+  final int userId = 11;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateAddressText();
   }
 
-  // --------------------------- ERROR DIALOG ----------------------------
-  void showErrorDialog(String msg) {
+  @override
+  void dispose() {
+    searchController.dispose();
+    addressController.dispose();
+    nameController.dispose();
+    phoneController.dispose();
+    detailAddressController.dispose();
+    super.dispose();
+  }
+
+  // ================= HELPERS =================
+  void _updateAddressText() {
+    addressController.text =
+        "Lat: ${selectedLocation.latitude}, Lng: ${selectedLocation.longitude}";
+  }
+
+  void _showError(String msg) {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
@@ -51,150 +78,154 @@ class _LocationPageState extends State<LocationPage> {
     );
   }
 
-  // --------------------------- CONTROLLERS -----------------------------
-  final MapController mapController = MapController();
-  LatLng currentLocation = const LatLng(11.5564, 104.9282);
-
-  final TextEditingController addressController = TextEditingController();
-  final TextEditingController nameController = TextEditingController();
-  final TextEditingController phoneController = TextEditingController();
-  final TextEditingController detailAddressController = TextEditingController();
-
-  final int userId = 11;
-
-  @override
-  void initState() {
-    super.initState();
-    addressController.text =
-        "Lat: ${currentLocation.latitude}, Lng: ${currentLocation.longitude}";
-  }
-
-  @override
-  void dispose() {
-    addressController.dispose();
-    nameController.dispose();
-    phoneController.dispose();
-    detailAddressController.dispose();
-    super.dispose();
-  }
-
-  // --------------------------- GET USER LOCATION ------------------------
-  Future<void> getUserLocation() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      showErrorDialog("Please enable GPS.");
-      return;
-    }
-
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        showErrorDialog("Location permission denied.");
-        return;
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      showErrorDialog("Location permissions permanently denied.");
-      return;
-    }
-
+  // ================= GPS =================
+  Future<void> findMyLocation() async {
     try {
-      Position pos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
-
-      setState(() {
-        currentLocation = LatLng(pos.latitude, pos.longitude);
-        addressController.text =
-            "Lat: ${pos.latitude}, Lng: ${pos.longitude}";
-      });
-
-      mapController.move(currentLocation, 16.0);
-    } catch (e) {
-      showErrorDialog("Error: $e");
-    }
-  }
-
-  // --------------------------- SAVE TO API -----------------------------
-  Future<void> saveLocationToAPI() async {
-    final url = Uri.parse("http://127.0.0.1:8000/api/location/save/");
-
-    final body = {
-      "user": userId.toString(),
-      "name": nameController.text,
-      "phone": phoneController.text,
-      "latitude": currentLocation.latitude.toString(),
-      "longitude": currentLocation.longitude.toString(),
-      "detail_address": detailAddressController.text,
-    };
-
-    try {
-      final response = await http.post(
-        url,
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode(body),
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.bestForNavigation,
       );
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        showSuccessDialog();
-      } else {
-        showErrorDialog("Server error: ${response.statusCode}");
-      }
-    } catch (e) {
-      showErrorDialog("Network error: $e");
+      setState(() {
+        selectedLocation = LatLng(pos.latitude, pos.longitude);
+        _updateAddressText();
+      });
+
+      mapController.move(selectedLocation, 17);
+    } catch (_) {
+      _showError("Unable to get current location");
     }
   }
 
-  // --------------------------- UI -----------------------------
+  // ================= SEARCH =================
+  Future<void> searchLocation(String query) async {
+    if (query.isEmpty) return;
+
+    final url = Uri.parse(
+      "https://nominatim.openstreetmap.org/search?q=$query&format=json&limit=1",
+    );
+
+    try {
+      final res = await http.get(
+        url,
+        headers: {"User-Agent": "Flutter App"},
+      );
+
+      final data = jsonDecode(res.body);
+      if (data.isEmpty) {
+        _showError("Location not found");
+        return;
+      }
+
+      setState(() {
+        selectedLocation = LatLng(
+          double.parse(data[0]["lat"]),
+          double.parse(data[0]["lon"]),
+        );
+        _updateAddressText();
+      });
+
+      mapController.move(selectedLocation, 17);
+    } catch (_) {
+      _showError("Search failed");
+    }
+  }
+
+  // ================= SAVE LOCATION =================
+  Future<void> saveLocation() async {
+    if (nameController.text.isEmpty ||
+        phoneController.text.isEmpty ||
+        detailAddressController.text.isEmpty) {
+      _showError("Please fill all fields");
+      return;
+    }
+
+    final token = UserSession.token;
+    if (token == null || token.isEmpty) {
+      _showError("Session expired. Please login again.");
+      return;
+    }
+
+    final res = await http.post(
+      Uri.parse("${ApiConfig.baseUrl}/locations/"),
+      headers: {
+        "Authorization": "Bearer $token",
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        "user": userId,
+        "name": nameController.text,
+        "phone": phoneController.text,
+        "latitude": selectedLocation.latitude,
+        "longitude": selectedLocation.longitude,
+        "detail_address": detailAddressController.text,
+      }),
+    );
+
+    if ((res.statusCode == 200 || res.statusCode == 201) && mounted) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReceiptPage(
+            address: detailAddressController.text,
+            name: nameController.text,
+            phone: phoneController.text,
+            deliveryFee: 1.5,
+            foodList: widget.foodList, // ✅ SAME DATA AS BOOKING
+          ),
+        ),
+      );
+    } else {
+      _showError("Failed to save location");
+    }
+  }
+
+  // ================= UI =================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-
+      backgroundColor: const Color(0xFFFFF7F0),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          "Location",
-          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
+        title: const Text("Location"),
       ),
-
       body: Column(
         children: [
-          // ---------------------- MAP ----------------------
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: TextField(
+              controller: searchController,
+              decoration: const InputDecoration(
+                hintText: "Search location",
+                prefixIcon: Icon(Icons.search),
+              ),
+              onSubmitted: searchLocation,
+            ),
+          ),
           SizedBox(
-            height: 250,
+            height: 260,
             child: FlutterMap(
               mapController: mapController,
               options: MapOptions(
-                center: currentLocation,
-                zoom: 14.0,
-                onTap: (tapPosition, point) {
+                center: selectedLocation,
+                zoom: 15,
+                onTap: (_, p) {
                   setState(() {
-                    currentLocation = point;
-                    addressController.text =
-                        "Lat: ${point.latitude}, Lng: ${point.longitude}";
+                    selectedLocation = p;
+                    _updateAddressText();
                   });
                 },
               ),
               children: [
                 TileLayer(
-                  urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                  urlTemplate:
+                      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
                 ),
                 MarkerLayer(
                   markers: [
                     Marker(
-                      point: currentLocation,
+                      point: selectedLocation,
                       builder: (_) => const Icon(
                         Icons.location_pin,
-                        size: 50,
+                        size: 48,
                         color: Colors.red,
                       ),
                     ),
@@ -203,79 +234,45 @@ class _LocationPageState extends State<LocationPage> {
               ],
             ),
           ),
-
-          const SizedBox(height: 15),
-
-          ElevatedButton.icon(
-            onPressed: getUserLocation,
-            icon: const Icon(Icons.my_location),
-            label: const Text("Find my Location"),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.green,
-              foregroundColor: Colors.white,
-            ),
+          ElevatedButton(
+            onPressed: findMyLocation,
+            child: const Text("Find My Location"),
           ),
-
-          const SizedBox(height: 20),
-
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
                   TextField(
                     controller: addressController,
                     readOnly: true,
-                    decoration: const InputDecoration(
-                      labelText: "Address",
-                      filled: true,
-                      fillColor: Color(0xFFEFEFEF),
-                    ),
+                    decoration:
+                        const InputDecoration(labelText: "Address"),
                   ),
-
-                  const SizedBox(height: 15),
-
                   TextField(
                     controller: nameController,
-                    decoration: const InputDecoration(labelText: "Name"),
+                    decoration:
+                        const InputDecoration(labelText: "Name"),
                   ),
-
-                  const SizedBox(height: 15),
-
                   TextField(
                     controller: phoneController,
-                    decoration: const InputDecoration(labelText: "Phone Number"),
-                    keyboardType: TextInputType.phone,
+                    decoration:
+                        const InputDecoration(labelText: "Phone"),
                   ),
-
-                  const SizedBox(height: 15),
-
                   TextField(
                     controller: detailAddressController,
-                    decoration: const InputDecoration(labelText: "Detail Address"),
+                    decoration:
+                        const InputDecoration(labelText: "Detail Address"),
                   ),
-
-                  const SizedBox(height: 25),
-
+                  const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
-                    height: 50,
+                    height: 52,
                     child: ElevatedButton(
-                      onPressed: saveLocationToAPI,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.orange,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        "Save Location",
-                        style: TextStyle(color: Colors.white, fontSize: 18),
-                      ),
+                      onPressed: saveLocation,
+                      child: const Text("Save Location"),
                     ),
                   ),
-
-                  const SizedBox(height: 30),
                 ],
               ),
             ),

@@ -32,17 +32,21 @@ class ContactUsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7F9),
+      backgroundColor: theme.colorScheme.background,
+
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: theme.colorScheme.surface,
+        foregroundColor: theme.colorScheme.onSurface,
         elevation: 0,
-        foregroundColor: Colors.black,
         title: const Text(
           "Contact Us",
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -53,7 +57,7 @@ class ContactUsPage extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFE7DA),
+                color: theme.colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -61,34 +65,36 @@ class ContactUsPage extends StatelessWidget {
                   Container(
                     width: 54,
                     height: 54,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white,
+                      color: theme.colorScheme.surface,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.support_agent,
-                      color: Colors.orange,
+                      color: theme.colorScheme.primary,
                       size: 30,
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "MOJI FOOD Support",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.deepOrange,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "MOJI FOOD Support",
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        "We’re here to help you anytime",
-                        style: TextStyle(color: Colors.black54),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          "We’re here to help you anytime",
+                          style: theme.textTheme.bodyMedium
+                              ?.copyWith(color: theme.hintColor),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -100,6 +106,7 @@ class ContactUsPage extends StatelessWidget {
             // PHONE
             // ======================
             _contactTile(
+              theme: theme,
               icon: Icons.phone,
               iconColor: Colors.green,
               title: "Phone",
@@ -113,6 +120,7 @@ class ContactUsPage extends StatelessWidget {
             // EMAIL
             // ======================
             _contactTile(
+              theme: theme,
               icon: Icons.email,
               iconColor: Colors.blue,
               title: "Email",
@@ -126,6 +134,7 @@ class ContactUsPage extends StatelessWidget {
             // LOCATION
             // ======================
             _contactTile(
+              theme: theme,
               icon: Icons.location_on,
               iconColor: Colors.redAccent,
               title: "Location",
@@ -141,31 +150,30 @@ class ContactUsPage extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: theme.shadowColor.withOpacity(0.15),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
                 ],
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     "Need Help?",
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   Text(
                     "If you have any questions, issues, or feedback, "
                     "feel free to contact us through the information above.",
-                    style: TextStyle(color: Colors.black54),
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: theme.hintColor),
                   ),
                 ],
               ),
@@ -180,6 +188,7 @@ class ContactUsPage extends StatelessWidget {
   // CONTACT TILE WIDGET
   // ======================
   Widget _contactTile({
+    required ThemeData theme,
     required IconData icon,
     required Color iconColor,
     required String title,
@@ -187,7 +196,7 @@ class ContactUsPage extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     return Material(
-      color: Colors.white,
+      color: theme.colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
       elevation: 2,
       child: InkWell(
@@ -209,20 +218,23 @@ class ContactUsPage extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        fontSize: 15,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
-                      style: const TextStyle(color: Colors.black54),
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: theme.hintColor),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Colors.grey),
+              Icon(
+                Icons.chevron_right,
+                color: theme.hintColor,
+              ),
             ],
           ),
         ),

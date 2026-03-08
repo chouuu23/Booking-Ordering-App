@@ -1,11 +1,16 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
 
+import 'cart_model.dart';
+import 'cart_provider.dart';
 import 'Search.dart';
 import 'ProductDetails.dart';
 import 'profile_screen.dart';
 import 'home_screen.dart';
+import 'api_config.dart';
+
 
 // =======================================================
 //                 PRODUCT MODEL
@@ -51,7 +56,8 @@ class ProductItem {
 // =======================================================
 
 Future<List<ProductItem>> fetchProducts() async {
-  final url = Uri.parse("http://127.0.0.1:8000/api/products/");
+  final url = Uri.parse("${ApiConfig.baseUrl}/products/");
+
   final res = await http.get(url);
 
   if (res.statusCode == 200) {
@@ -63,13 +69,20 @@ Future<List<ProductItem>> fetchProducts() async {
 }
 
 // =======================================================
-//                 FOOD PAGE SCREEN
+//                 FOOD PAGE
 // =======================================================
 
 class FoodPage extends StatefulWidget {
   final String category;
+  final bool isAddMore;
+  final List<CartItem> existingFoods;
 
-  const FoodPage({super.key, this.category = "All"});
+  const FoodPage({
+    super.key,
+    this.category = "All",
+    this.isAddMore = false,
+    this.existingFoods = const [],
+  });
 
   @override
   State<FoodPage> createState() => _FoodPageState();
@@ -82,45 +95,75 @@ class _FoodPageState extends State<FoodPage> {
     {"id": 0, "name": "All"},
     {"id": 1, "name": "Food"},
     {"id": 2, "name": "Snack"},
-    {"id": 3, "name": "Drink"},
-    {"id": 4, "name": "Cake"},
+    {"id": 3, "name": "Cake"},
+    {"id": 4, "name": "Drink"},
   ];
 
   int selectedCategoryIndex = 0;
+  bool _restoredCart = false; // ✅ PREVENT DUPLICATE RESTORE
 
   @override
-  void initState() {
-    super.initState();
-    futureProducts = fetchProducts();
-    _applyInitialCategory();
-  }
+void initState() {
+  super.initState();
+
+  futureProducts = fetchProducts();
+  _applyInitialCategory();
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (widget.isAddMore &&
+        widget.existingFoods.isNotEmpty &&
+        !_restoredCart) {
+      final cart = context.read<CartProvider>();
+
+      for (final item in widget.existingFoods) {
+        cart.addItem(
+          CartItem(
+            id: item.id,
+            productId: item.productId,
+            name: item.name,
+            price: item.price,
+            quantity: item.quantity,
+            img: item.img,
+          ),
+        );
+      }
+
+      _restoredCart = true;
+    }
+  });
+}
 
   void _applyInitialCategory() {
     final index = categories.indexWhere(
-        (c) => c["name"].toString().toLowerCase() == widget.category.toLowerCase());
+      (c) =>
+          c["name"].toString().toLowerCase() ==
+          widget.category.toLowerCase(),
+    );
     selectedCategoryIndex = index != -1 ? index : 0;
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colors.background,
 
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colors.surface,
         elevation: 0,
-        title: const Text(
+        centerTitle: true,
+        title: Text(
           "Menu",
-          style: TextStyle(
-            fontSize: 24,
+          style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.bold,
-            color: Colors.black,
+            color: colors.onSurface,
           ),
         ),
-        centerTitle: true,
       ),
 
-      bottomNavigationBar: _bottomNav(context),
+      bottomNavigationBar: _bottomNav(context, colors),
 
       body: FutureBuilder<List<ProductItem>>(
         future: futureProducts,
@@ -130,11 +173,11 @@ class _FoodPageState extends State<FoodPage> {
           }
 
           List<ProductItem> products = snapshot.data!;
-
           int categoryId = categories[selectedCategoryIndex]["id"];
 
           if (categoryId != 0) {
-            products = products.where((p) => p.categoryId == categoryId).toList();
+            products =
+                products.where((p) => p.categoryId == categoryId).toList();
           }
 
           return SingleChildScrollView(
@@ -142,7 +185,7 @@ class _FoodPageState extends State<FoodPage> {
               children: [
                 const SizedBox(height: 15),
 
-                // CATEGORY FILTER
+                // ================= CATEGORY FILTER =================
                 SizedBox(
                   height: 48,
                   child: ListView.builder(
@@ -150,18 +193,21 @@ class _FoodPageState extends State<FoodPage> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: categories.length,
                     itemBuilder: (context, index) {
-                      bool selected = index == selectedCategoryIndex;
+                      final selected = index == selectedCategoryIndex;
 
                       return Padding(
                         padding: const EdgeInsets.only(right: 10),
                         child: ChoiceChip(
                           label: Text(categories[index]["name"]),
                           selected: selected,
-                          selectedColor: Colors.orange,
-                          backgroundColor: Colors.grey.shade300,
+                          selectedColor: colors.primary,
+                          backgroundColor: colors.surface,
                           labelStyle: TextStyle(
-                            color: selected ? Colors.white : Colors.black,
-                            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                            color: selected
+                                ? colors.onPrimary
+                                : colors.onSurface,
+                            fontWeight:
+                                selected ? FontWeight.bold : FontWeight.normal,
                           ),
                           onSelected: (_) {
                             setState(() => selectedCategoryIndex = index);
@@ -174,14 +220,15 @@ class _FoodPageState extends State<FoodPage> {
 
                 const SizedBox(height: 20),
 
-                // PRODUCT GRID
+                // ================= PRODUCT GRID =================
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: products.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisExtent: 250,
                       crossAxisSpacing: 18,
@@ -199,16 +246,14 @@ class _FoodPageState extends State<FoodPage> {
     );
   }
 
-  // =======================================================
-  //     SHARED BOTTOM NAVIGATION BAR (NO DUPLICATE METHOD)
-  // =======================================================
+  // ================= BOTTOM NAV =================
 
-  Widget _bottomNav(BuildContext context) {
+  Widget _bottomNav(BuildContext context, ColorScheme colors) {
     return Container(
       height: 70,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFA56C),
-        borderRadius: BorderRadius.only(
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(20),
           topRight: Radius.circular(20),
         ),
@@ -216,23 +261,23 @@ class _FoodPageState extends State<FoodPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          navButton(context, Icons.home, "Home", false, () {
+          navButton(context, Icons.home, "Home", false, colors, () {
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(builder: (_) => const HomeScreen()),
             );
           }),
 
-          navButton(context, Icons.fastfood, "Food", true, () {}),
+          navButton(context, Icons.fastfood, "Food", true, colors, () {}),
 
-          navButton(context, Icons.search, "Search", false, () {
+          navButton(context, Icons.search, "Search", false, colors, () {
             Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const SearchPage()),
             );
           }),
 
-          navButton(context, Icons.person, "Account", false, () {
+          navButton(context, Icons.person, "Account", false, colors, () {
             Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const UserProfileScreen()),
@@ -245,7 +290,7 @@ class _FoodPageState extends State<FoodPage> {
 }
 
 // =======================================================
-//                 PRODUCT CARD WIDGET
+//                 PRODUCT CARD
 // =======================================================
 
 class ProductGridCard extends StatelessWidget {
@@ -255,14 +300,13 @@ class ProductGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, 3)),
-        ],
       ),
       child: Column(
         children: [
@@ -270,8 +314,8 @@ class ProductGridCard extends StatelessWidget {
             alignment: Alignment.topRight,
             child: Text(
               "\$${item.price}",
-              style: const TextStyle(
-                color: Colors.red,
+              style: TextStyle(
+                color: colors.error,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -293,11 +337,8 @@ class ProductGridCard extends StatelessWidget {
 
           Text(
             item.name,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
             textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
 
           const SizedBox(height: 10),
@@ -306,6 +347,10 @@ class ProductGridCard extends StatelessWidget {
             width: 120,
             height: 36,
             child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.primary,
+                foregroundColor: colors.onPrimary,
+              ),
               onPressed: () {
                 Navigator.push(
                   context,
@@ -314,13 +359,7 @@ class ProductGridCard extends StatelessWidget {
                   ),
                 );
               },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-              child: const Text("Order Now", style: TextStyle(color: Colors.white)),
+              child: const Text("Order Now"),
             ),
           ),
         ],
@@ -330,7 +369,7 @@ class ProductGridCard extends StatelessWidget {
 }
 
 // =======================================================
-//     SHARED NAV BUTTON WIDGET (GLOBAL REUSABLE)
+//                 NAV BUTTON
 // =======================================================
 
 Widget navButton(
@@ -338,6 +377,7 @@ Widget navButton(
   IconData icon,
   String label,
   bool active,
+  ColorScheme colors,
   VoidCallback onTap,
 ) {
   return GestureDetector(
@@ -347,14 +387,16 @@ Widget navButton(
       children: [
         Icon(
           icon,
-          color: active ? Colors.white : Colors.black54,
           size: 28,
+          color: active ? colors.onPrimary : colors.onPrimary.withOpacity(0.7),
         ),
         Text(
           label,
           style: TextStyle(
-            color: active ? Colors.white : Colors.black54,
             fontSize: 12,
+            color: active
+                ? colors.onPrimary
+                : colors.onPrimary.withOpacity(0.7),
           ),
         ),
       ],
